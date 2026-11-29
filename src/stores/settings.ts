@@ -9,6 +9,7 @@ export type UiScale = 'auto' | 1 | 1.25 | 1.5 | 1.75
 export interface Settings {
   autoNext: boolean
   autoSkipOpening: boolean
+  autoSkipEnding: boolean
   resume: boolean
   notifications: boolean
   uiScale: UiScale
@@ -17,6 +18,7 @@ export interface Settings {
 const defaults: Settings = {
   autoNext: true,
   autoSkipOpening: false,
+  autoSkipEnding: false,
   resume: true,
   notifications: true,
   uiScale: 'auto'

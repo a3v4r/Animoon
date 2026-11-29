@@ -22,8 +22,10 @@ export interface EpisodeProgress {
   updatedAt: number
 }
 
-export function isWatched (time: number, duration: number | null | undefined): boolean {
+// начало эндинга берём, только если оно во второй половине серии: метки бывают кривыми
+export function isWatched (time: number, duration: number | null | undefined, endingStart?: number | null): boolean {
   if (!duration) return false
+  if (endingStart != null && endingStart > duration / 2 && time >= endingStart) return true
   return duration - time < 120 || time / duration > 0.9
 }
 
@@ -78,8 +80,8 @@ export const useProgressStore = defineStore('progress', () => {
     }
   }
 
-  function save (episodeId: string, time: number, duration: number | null | undefined): void {
-    const watched = isWatched(time, duration) || (get(episodeId)?.watched ?? false)
+  function save (episodeId: string, time: number, duration: number | null | undefined, endingStart?: number | null): void {
+    const watched = isWatched(time, duration, endingStart) || (get(episodeId)?.watched ?? false)
     // Меняем на месте, чтобы сохранение позиции не пересчитывало отметки на всех карточках
     const entry = episodes.value[episodeId]
     if (entry) {

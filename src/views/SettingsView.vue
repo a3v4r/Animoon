@@ -190,7 +190,8 @@ const qualities: { title: string, value: Quality }[] = [
 const playerSwitches = [
   { key: 'resume', title: 'Продолжать с места остановки', text: 'Серия откроется там, где вы закончили.' },
   { key: 'autoNext', title: 'Следующая серия автоматически', text: 'После конца серии — отсчёт 8 секунд, его можно отменить.' },
-  { key: 'autoSkipOpening', title: 'Пропускать опенинг', text: 'Если у серии отмечен опенинг.' }
+  { key: 'autoSkipOpening', title: 'Пропускать опенинг', text: 'Если у серии отмечен опенинг.' },
+  { key: 'autoSkipEnding', title: 'Пропускать эндинг', text: 'Сразу включается следующая серия. Если после эндинга есть сцена, перемотает к ней.' }
 ] as const
 
 const version = ref('')

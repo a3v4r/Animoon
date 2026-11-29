@@ -194,6 +194,8 @@ import { windowControls } from '@/utils/window'
 
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2]
 const COUNTDOWN_SECONDS = 8
+// если после эндинга идёт дольше, там сцена или превью, и автопропуск только перематывает к ним
+const AFTER_ENDING_SECONDS = 15
 const RANGE_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']
 
 const props = defineProps<{ id: string, ordinal: string }>()
@@ -223,6 +225,7 @@ const holdUi = computed(() => chromeHover.value || rateMenu.value || qualityMenu
 
 // после автопропуска кнопка остаётся, если вернулись назад в опенинг
 const autoSkipped = ref(false)
+const endingSkipped = ref(false)
 const skipPinned = ref(false)
 const countdown = ref<number | null>(null)
 
@@ -356,7 +359,7 @@ function saveProgress (): void {
   const e = episode.value
   const v = videoEl.value
   if (!e || !v || v.currentTime < 1) return
-  progress.save(e.id, v.currentTime, Number.isFinite(v.duration) ? v.duration : e.duration)
+  progress.save(e.id, v.currentTime, Number.isFinite(v.duration) ? v.duration : e.duration, ending.value?.start)
   lastSaved = Date.now()
 }
 
@@ -365,6 +368,10 @@ function onTimeUpdate (): void {
   if (settings.autoSkipOpening && !autoSkipped.value && inOpening.value) {
     autoSkipped.value = true
     skipOpening()
+  }
+  if (settings.autoSkipEnding && !endingSkipped.value && inEnding.value) {
+    endingSkipped.value = true
+    skipEnding()
   }
   if (Date.now() - lastSaved > 10000) saveProgress()
 }
@@ -466,6 +473,13 @@ function skipOpening (): void {
   if (opening.value) seek(opening.value.stop)
 }
 
+function skipEnding (): void {
+  const e = ending.value
+  if (!e) return
+  if (next.value && state.duration - e.stop < AFTER_ENDING_SECONDS) goTo(next.value)
+  else seek(e.stop)
+}
+
 function goTo (target: Episode | undefined): void {
   if (!target) return
   cancelCountdown()
@@ -513,6 +527,11 @@ function wake (): void {
 
 watch([rateMenu, qualityMenu], ([rate, quality]) => {
   if (!rate && !quality) wake()
+})
+
+// отметка «просмотрено» должна появиться сразу с началом эндинга, а не через 10 с
+watch(inEnding, value => {
+  if (value) saveProgress()
 })
 
 watch(inOpening, value => {
