@@ -164,6 +164,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   }
 }
 
+@media (max-width: 760px) {
+  .search-root,
+  .search-root--wide {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .kbd {
+    display: none;
+  }
+}
+
 .search {
   height: 36px;
   display: flex;

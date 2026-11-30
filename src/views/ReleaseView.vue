@@ -440,7 +440,7 @@ onMounted(() => {
   align-items: flex-end;
   gap: 40px;
   min-height: clamp(440px, 64vh, 640px);
-  padding: calc(var(--bar-height) + 32px) 40px 40px;
+  padding: calc(var(--bar-height) + 32px) var(--page-x) 40px;
   isolation: isolate;
 }
 
@@ -702,7 +702,7 @@ onMounted(() => {
 }
 
 .episodes {
-  padding: 8px 40px 0;
+  padding: 8px var(--page-x) 0;
 }
 
 .episodes-head {
@@ -940,5 +940,62 @@ onMounted(() => {
 .row-toggle:hover {
   background: rgba(255, 255, 255, 0.08);
   color: var(--text);
+}
+
+@media (hover: none) {
+  .row-toggle {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 760px) {
+  .hero {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 20px;
+    min-height: 0;
+    padding-top: calc(var(--bar-height) + 140px);
+    padding-bottom: 24px;
+  }
+
+  .art {
+    width: 100%;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .scrim {
+    background: linear-gradient(0deg, rgba(11, 12, 16, 0.97) 0, rgba(11, 12, 16, 0.82) 55%, rgba(11, 12, 16, 0.2) 100%);
+  }
+
+  .title {
+    font-size: 26px;
+  }
+
+  .title--long {
+    font-size: 21px;
+  }
+
+  .progress-row {
+    flex-wrap: wrap;
+  }
+
+  .facts {
+    flex-basis: auto;
+  }
+
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 16px 12px;
+  }
+
+  .row-link {
+    gap: 10px;
+    padding: 0 8px;
+  }
+
+  .row-number {
+    width: 64px;
+  }
 }
 </style>

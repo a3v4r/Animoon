@@ -324,7 +324,7 @@ function retry (): void {
 }
 
 .results {
-  padding: 24px 40px 0;
+  padding: 24px var(--page-x) 0;
 }
 
 .name-search {

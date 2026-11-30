@@ -130,6 +130,77 @@ jobs:
           retryAttempts: 1
           args: ${{ matrix.args }}
 
+  # APK для Android: без ключа подписи он не ставится, поэтому джоб включается переменной ANDROID_RELEASE
+  # после добавления секретов ANDROID_KEY_BASE64, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+  android:
+    name: Сборка (android)
+    needs: draft
+    if: vars.ANDROID_RELEASE == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9.15.9
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v4
+
+      - name: NDK
+        run: sdkmanager --install "ndk;29.0.14206865"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: android
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Ключ подписи
+        env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_KEY_BASE64" || { echo "::error::Нет секрета ANDROID_KEY_BASE64"; exit 1; }
+          echo "$ANDROID_KEY_BASE64" | base64 -d > "$RUNNER_TEMP/animoon.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/animoon.jks"
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "password=$ANDROID_KEY_PASSWORD"
+          } > src-tauri/gen/android/keystore.properties
+
+      # arm64 и armv7 покрывают телефоны; x86 только у эмуляторов
+      - name: Сборка APK
+        run: |
+          export NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865"
+          pnpm tauri android build --apk --target aarch64 --target armv7
+
+      - name: Загрузить в черновик
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: |
+          apk="Animoon_${VERSION}_android.apk"
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk "$apk"
+          gh release upload "$TAG" "$apk" --clobber
+
   publish:
     name: Проверка latest.json и публикация
     needs: [draft, build]

@@ -85,6 +85,15 @@ onMounted(async () => {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 16px 48px rgba(0, 0, 0, 0.5);
 }
 
+@media (max-width: 760px), (max-height: 500px) {
+  .episodes {
+    top: calc(8px + var(--safe-top));
+    right: max(8px, var(--safe-right));
+    bottom: 110px;
+    width: min(360px, calc(100% - 16px));
+  }
+}
+
 .head {
   display: flex;
   align-items: center;

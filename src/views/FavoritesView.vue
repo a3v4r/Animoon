@@ -220,7 +220,7 @@ watch(() => [account.favoriteIds, account.isAuthorized], () => { void load() })
 }
 
 .year {
-  padding: 32px 40px 0;
+  padding: 32px var(--page-x) 0;
   scroll-margin-top: calc(var(--bar-height) + 8px);
 }
 

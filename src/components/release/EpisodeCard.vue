@@ -231,4 +231,10 @@ const statusText = computed(() => {
 .toggle:focus-visible {
   outline: 2px solid var(--accent);
 }
+
+@media (hover: none) {
+  .toggle {
+    opacity: 1;
+  }
+}
 </style>

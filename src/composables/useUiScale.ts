@@ -2,7 +2,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { ref, watch } from 'vue'
 import { useSettingsStore } from '@/stores/settings'
-import { isTauri } from '@/utils/window'
+import { isDesktopApp } from '@/utils/window'
 
 const BASE_WIDTH = 1760
 const BASE_HEIGHT = 990
@@ -27,7 +27,7 @@ let started = false
 const cleanup: Array<() => void> = []
 
 export async function startUiScale (): Promise<void> {
-  if (!isTauri || started) return
+  if (!isDesktopApp || started) return
   started = true
   const { settings } = useSettingsStore()
   const win = getCurrentWindow()

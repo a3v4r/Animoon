@@ -122,4 +122,36 @@ function onClick (e: MouseEvent, name: string, navigate: (e?: MouseEvent) => unk
 .spacer {
   flex: 1;
 }
+
+@media (max-width: 760px) {
+  .rail {
+    top: auto;
+    right: 0;
+    width: auto;
+    height: var(--nav-height);
+    flex-direction: row;
+    justify-content: space-around;
+    padding: 0 8px var(--safe-bottom);
+    background: rgba(11, 12, 16, 0.96);
+    border-right: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .rail-item {
+    width: 56px;
+    height: 44px;
+  }
+
+  .rail-item--active::before {
+    left: 18px;
+    top: -8px;
+    width: 20px;
+    height: 3px;
+    border-radius: 0 0 2px 2px;
+  }
+
+  .spacer {
+    display: none;
+  }
+}
 </style>

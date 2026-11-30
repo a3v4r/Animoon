@@ -3,7 +3,7 @@
     class="watch"
     :class="{ 'watch--idle': idle && !holdUi, 'watch--list': listOpen }"
     @focusin="wake"
-    @mousemove="wake"
+    @mousemove="onMouseMove"
   >
     <video
       ref="videoEl"
@@ -45,8 +45,24 @@
       <window-controls v-if="!player.fullscreen" />
     </header>
 
+    <div v-if="touch && !loading && !error" class="touch-row chrome">
+      <button class="ui-btn touch-btn" aria-label="Назад на 10 секунд" @click="seek(state.time - 10)">
+        <v-icon icon="mdi-rewind-10" size="30" />
+      </button>
+      <button class="ui-btn touch-btn touch-btn--main" :aria-label="state.paused ? 'Смотреть' : 'Пауза'" @click="togglePlay">
+        <v-icon :icon="state.paused ? 'mdi-play' : 'mdi-pause'" size="44" />
+      </button>
+      <button class="ui-btn touch-btn" aria-label="Вперёд на 10 секунд" @click="seek(state.time + 10)">
+        <v-icon icon="mdi-fast-forward-10" size="30" />
+      </button>
+    </div>
+    <div v-if="tapSeek" :key="tapSeek.id" class="tap-seek" :class="`tap-seek--${tapSeek.side}`">
+      <v-icon :icon="tapSeek.side === 'left' ? 'mdi-rewind' : 'mdi-fast-forward'" size="28" />
+      {{ tapSeek.side === 'left' ? '−' : '+' }}{{ tapSeek.seconds }} с
+    </div>
+
     <button
-      v-if="state.paused && !loading && !error"
+      v-if="!touch && state.paused && !loading && !error"
       class="ui-btn big-play"
       title="Смотреть (пробел)"
       aria-label="Смотреть"
@@ -86,7 +102,7 @@
     <div class="panel chrome" @mouseenter="chromeHover = true" @mouseleave="chromeHover = false">
       <seek-bar :buffered="state.buffered" :current="state.time" :duration="state.duration" :marks="marks" @seek="seek" />
       <div class="controls">
-        <button class="ui-btn ctl" :title="state.paused ? 'Смотреть (пробел)' : 'Пауза (пробел)'" :aria-label="state.paused ? 'Смотреть' : 'Пауза'" @click="togglePlay">
+        <button class="ui-btn ctl ctl--play" :title="state.paused ? 'Смотреть (пробел)' : 'Пауза (пробел)'" :aria-label="state.paused ? 'Смотреть' : 'Пауза'" @click="togglePlay">
           <v-icon :icon="state.paused ? 'mdi-play' : 'mdi-pause'" size="26" />
         </button>
         <button class="ui-btn ctl" :disabled="!previous" title="Предыдущая серия" aria-label="Предыдущая серия" @click="goTo(previous)">
@@ -95,13 +111,13 @@
         <button class="ui-btn ctl" :disabled="!next" title="Следующая серия (N)" aria-label="Следующая серия" @click="goTo(next)">
           <v-icon icon="mdi-skip-next" size="24" />
         </button>
-        <button class="ui-btn ctl" title="Назад на 10 с (J)" aria-label="Назад на 10 секунд" @click="seek(state.time - 10)">
+        <button class="ui-btn ctl ctl--desk" title="Назад на 10 с (J)" aria-label="Назад на 10 секунд" @click="seek(state.time - 10)">
           <v-icon icon="mdi-rewind-10" size="22" />
         </button>
-        <button class="ui-btn ctl" title="Вперёд на 10 с (L)" aria-label="Вперёд на 10 секунд" @click="seek(state.time + 10)">
+        <button class="ui-btn ctl ctl--desk" title="Вперёд на 10 с (L)" aria-label="Вперёд на 10 секунд" @click="seek(state.time + 10)">
           <v-icon icon="mdi-fast-forward-10" size="22" />
         </button>
-        <button class="ui-btn ctl" :title="isSilent ? 'Включить звук (M)' : 'Выключить звук (M)'" :aria-label="isSilent ? 'Включить звук' : 'Выключить звук'" @click="toggleMute">
+        <button class="ui-btn ctl ctl--desk" :title="isSilent ? 'Включить звук (M)' : 'Выключить звук (M)'" :aria-label="isSilent ? 'Включить звук' : 'Выключить звук'" @click="toggleMute">
           <v-icon :icon="volumeIcon" size="22" />
         </button>
         <!-- blur после мыши, иначе стрелки останутся у ползунка, а не у плеера -->
@@ -197,6 +213,9 @@ const COUNTDOWN_SECONDS = 8
 // если после эндинга идёт дольше, там сцена или превью, и автопропуск только перематывает к ним
 const AFTER_ENDING_SECONDS = 15
 const RANGE_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']
+const DOUBLE_TAP_MS = 300
+// палец: тап показывает и прячет панель, двойной тап у края перематывает
+const touch = window.matchMedia('(pointer: coarse)').matches
 
 const props = defineProps<{ id: string, ordinal: string }>()
 
@@ -414,8 +433,51 @@ function togglePlay (): void {
   else v.pause()
 }
 
+const tapSeek = ref<{ id: number, side: 'left' | 'right', seconds: number } | null>(null)
+let lastTap = { time: 0, side: '' }
+let tapSeekTimer: number | undefined
+
+function onMouseMove (): void {
+  // после тапа браузер шлёт эмулированный mousemove, он не должен будить панель
+  if (!touch) wake()
+}
+
+function onSurfaceTap (event: MouseEvent): void {
+  const width = videoEl.value?.clientWidth ?? 1
+  const x = event.offsetX / width
+  const side = x < 0.35 ? 'left' : x > 0.65 ? 'right' : 'center'
+  const now = Date.now()
+  const double = now - lastTap.time < DOUBLE_TAP_MS && side === lastTap.side && side !== 'center'
+  lastTap = { time: now, side }
+  window.clearTimeout(clickTimer)
+  if (double || (tapSeek.value && tapSeek.value.side === side)) {
+    // серия тапов у одного края копит перемотку, как в мобильных плеерах
+    const step = side === 'left' ? -10 : 10
+    seek(state.time + step)
+    const seconds = tapSeek.value?.side === side ? tapSeek.value.seconds + 10 : 10
+    tapSeek.value = { id: now, side, seconds }
+    window.clearTimeout(tapSeekTimer)
+    tapSeekTimer = window.setTimeout(() => { tapSeek.value = null }, 700)
+    return
+  }
+  clickTimer = window.setTimeout(() => {
+    if (listOpen.value) closeList()
+    else if (idle.value || state.paused) wake()
+    else hideChrome()
+  }, side === 'center' ? 0 : DOUBLE_TAP_MS)
+}
+
+function hideChrome (): void {
+  window.clearTimeout(idleTimer)
+  idle.value = true
+}
+
 // клик откладываем, чтобы двойной (полный экран) не ставил паузу
 function onSurfaceClick (event: MouseEvent): void {
+  if (touch) {
+    onSurfaceTap(event)
+    return
+  }
   if (event.detail > 1) return
   window.clearTimeout(clickTimer)
   clickTimer = window.setTimeout(() => {
@@ -425,6 +487,7 @@ function onSurfaceClick (event: MouseEvent): void {
 }
 
 function onSurfaceDblclick (): void {
+  if (touch) return
   window.clearTimeout(clickTimer)
   void toggleFullscreen()
 }
@@ -642,6 +705,7 @@ onBeforeUnmount(() => {
   window.clearTimeout(idleTimer)
   window.clearTimeout(skipTimer)
   window.clearTimeout(clickTimer)
+  window.clearTimeout(tapSeekTimer)
   window.clearInterval(countdownTimer)
   hls?.destroy()
 })
@@ -1048,6 +1112,102 @@ kbd {
 @media (max-width: 1100px) {
   .mid {
     visibility: hidden;
+  }
+}
+
+.touch-row {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 32px;
+}
+
+.touch-btn {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(14, 16, 22, 0.45);
+  color: #fff;
+}
+
+.touch-btn--main {
+  width: 76px;
+  height: 76px;
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
+}
+
+.tap-seek {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: rgba(14, 16, 22, 0.55);
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.tap-seek--left {
+  left: 10%;
+}
+
+.tap-seek--right {
+  right: 10%;
+}
+
+/* на телефоне громкость кнопками телефона, перемотка на ±10 в центре экрана */
+@media (pointer: coarse) {
+  .ctl--desk,
+  .ctl--play,
+  .volume,
+  kbd {
+    display: none;
+  }
+}
+
+@media (max-width: 760px), (max-height: 500px) {
+  .top {
+    padding-top: var(--safe-top);
+  }
+
+  .panel {
+    left: max(8px, var(--safe-left));
+    right: max(8px, var(--safe-right));
+    bottom: max(8px, var(--safe-bottom));
+    padding: 14px 8px 6px;
+    border-radius: 16px;
+  }
+
+  .ctl {
+    width: 36px;
+  }
+
+  .text-ctl {
+    padding: 0 6px;
+  }
+
+  .text-ctl .v-icon {
+    display: none;
+  }
+
+  .floating {
+    right: 12px;
+    bottom: 110px;
+  }
+
+  .watch--list .floating {
+    right: 12px;
   }
 }
 

@@ -21,10 +21,29 @@
   --font-ui: 'Onest', system-ui, sans-serif;
 
   --rail-width: 64px;
-  --bar-height: 56px;
+  --bar-height: calc(56px + var(--safe-top));
+  // нижняя навигация на телефоне вместо боковой
+  --nav-height: 0px;
+  --page-x: 40px;
+  // на Android нижний и боковые отступы подставляет src/utils/window.ts: WebView отдаёт там 0
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
 
   --v-font-body: var(--font-ui);
   --v-font-heading: var(--font-ui);
+}
+
+// телефон: окно десктопа уже 960 px не бывает
+@media (max-width: 760px) {
+  :root {
+    --rail-width: 0px;
+    // под системной строкой состояния, если Android рисует приложение во весь экран
+    --bar-height: calc(52px + var(--safe-top));
+    --nav-height: calc(60px + var(--safe-bottom));
+    --page-x: 16px;
+  }
 }
 
 *, *::before, *::after {

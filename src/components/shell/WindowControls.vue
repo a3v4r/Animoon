@@ -1,5 +1,5 @@
 <template>
-  <div v-if="isTauri" class="window-controls">
+  <div v-if="isDesktopApp" class="window-controls">
     <button class="ui-btn win-btn" title="Свернуть" aria-label="Свернуть" @click="windowControls.minimize()">
       <v-icon icon="mdi-window-minimize" size="16" />
     </button>
@@ -19,7 +19,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { isTauri, windowControls } from '@/utils/window'
+import { isDesktopApp, windowControls } from '@/utils/window'
 
 const maximized = ref(false)
 async function updateMaximized (): Promise<void> {
@@ -29,7 +29,7 @@ async function updateMaximized (): Promise<void> {
 let unlistenResize: (() => void) | undefined
 let alive = true
 onMounted(async () => {
-  if (!isTauri) return
+  if (!isDesktopApp) return
   await updateMaximized()
   const unlisten = await windowControls.onResized(() => { void updateMaximized() })
   // Компонент могли размонтировать, пока ждали подписку

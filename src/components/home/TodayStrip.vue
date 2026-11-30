@@ -163,4 +163,22 @@ function status (entry: ScheduleItem): string {
 .more:hover {
   color: var(--text);
 }
+
+@media (max-width: 760px) {
+  .today {
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    padding: 10px 16px 6px;
+  }
+
+  .label {
+    width: auto;
+    flex: 1;
+  }
+
+  .list {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
 </style>

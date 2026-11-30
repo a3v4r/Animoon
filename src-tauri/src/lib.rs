@@ -14,18 +14,18 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }));
-    }
-
-    builder
         // без FULLSCREEN, иначе окно может открыться полноэкранным вне плеера
-        .plugin(
+        builder = builder.plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_state_flags(
                     tauri_plugin_window_state::StateFlags::all()
                         & !tauri_plugin_window_state::StateFlags::FULLSCREEN,
                 )
                 .build(),
-        )
+        );
+    }
+
+    builder
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::new().build())

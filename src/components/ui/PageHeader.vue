@@ -16,7 +16,7 @@ defineProps<{ title: string, subtitle?: string }>()
 
 <style scoped>
 .page-header {
-  padding: 16px 40px 0;
+  padding: 16px var(--page-x) 0;
 }
 
 .title-row {
@@ -44,5 +44,16 @@ defineProps<{ title: string, subtitle?: string }>()
 
 .spacer {
   flex: 1;
+}
+
+@media (max-width: 760px) {
+  .title-row {
+    flex-wrap: wrap;
+  }
+
+  .title {
+    font-size: 24px;
+    line-height: 32px;
+  }
 }
 </style>

@@ -5,7 +5,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
 import router from '@/router'
 import { useProgressStore } from '@/stores/progress'
-import { isTauri } from '@/utils/window'
+import { isDesktopApp } from '@/utils/window'
 
 const FIRST_CHECK_MS = 10_000
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000
@@ -44,7 +44,7 @@ function describe (e: unknown): string {
 }
 
 export const useUpdaterStore = defineStore('updater', () => {
-  const supported = isTauri && import.meta.env.PROD
+  const supported = isDesktopApp && import.meta.env.PROD
   const progressStore = useProgressStore()
 
   const status = ref<UpdaterStatus>(supported ? 'idle' : 'unsupported')

@@ -454,4 +454,40 @@ async function toggleFavorite (): Promise<void> {
   outline-offset: -2px;
   border-radius: 6px;
 }
+
+@media (max-width: 760px) {
+  .hero {
+    min-height: 440px;
+    padding: calc(var(--bar-height) + 16px) 16px 44px;
+  }
+
+  .art {
+    width: 100%;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .scrim {
+    background: linear-gradient(0deg, rgba(11, 12, 16, 0.95) 0, rgba(11, 12, 16, 0.6) 45%, rgba(11, 12, 16, 0.1) 75%);
+  }
+
+  .body {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .title {
+    font-size: 28px;
+  }
+
+  .progress-row .bar {
+    width: 80px;
+  }
+
+  .dots {
+    left: 10px;
+    right: auto;
+    bottom: 12px;
+  }
+}
 </style>

@@ -27,7 +27,7 @@
         </div>
       </section>
 
-      <section v-if="isTauri" class="group" aria-labelledby="set-ui">
+      <section v-if="isDesktopApp" class="group" aria-labelledby="set-ui">
         <h2 id="set-ui" class="group-title">Интерфейс</h2>
         <div class="panel">
           <div class="row row--wrap">
@@ -57,7 +57,7 @@
       <section class="group" aria-labelledby="set-player">
         <h2 id="set-player" class="group-title">Плеер</h2>
         <div class="panel">
-          <div class="row">
+          <div class="row row--wrap">
             <div id="quality-label" class="row-text">
               <div class="row-title">Качество по умолчанию</div>
               <div class="row-sub">Если у серии его нет, включится лучшее из доступных.</div>
@@ -145,7 +145,7 @@ import { useProgressStore } from '@/stores/progress'
 import { effectiveScale } from '@/composables/useUiScale'
 import { type UiScale, useSettingsStore } from '@/stores/settings'
 import { useUpdaterStore } from '@/stores/updater'
-import { isTauri } from '@/utils/window'
+import { isDesktopApp, isTauri } from '@/utils/window'
 
 const account = useAccountStore()
 const player = usePlayerStore()
@@ -227,7 +227,7 @@ onMounted(async () => {
 
 .body {
   max-width: 760px;
-  padding: 0 40px;
+  padding: 0 var(--page-x);
 }
 
 .group {
@@ -333,5 +333,15 @@ label.row-text {
   font-size: 14px;
   font-weight: 600;
   color: var(--text-2);
+}
+
+@media (max-width: 760px) {
+  .row {
+    padding: 12px 16px;
+  }
+
+  .row--wrap .row-text {
+    flex-basis: 100%;
+  }
 }
 </style>

@@ -16,7 +16,7 @@
     <app-search />
     <app-notifications />
 
-    <template v-if="isTauri">
+    <template v-if="isDesktopApp">
       <span class="sep" />
       <window-controls />
     </template>
@@ -30,7 +30,7 @@ import AppNotifications from '@/components/AppNotifications.vue'
 import AppSearch from '@/components/AppSearch.vue'
 // ?no-inline: иначе Vite заинлайнит SVG как data:, а CSP img-src data: не пускает
 import markUrl from '@/assets/brand/mark.svg?no-inline'
-import { isTauri } from '@/utils/window'
+import { isDesktopApp } from '@/utils/window'
 import WindowControls from './WindowControls.vue'
 
 defineProps<{ solid: boolean }>()
@@ -57,6 +57,7 @@ onBeforeUnmount(removeAfterEach)
   display: flex;
   align-items: center;
   gap: 8px;
+  padding-top: var(--safe-top);
 }
 
 .bar::before {
@@ -90,7 +91,7 @@ onBeforeUnmount(removeAfterEach)
 
 .brand-cell {
   width: var(--rail-width);
-  height: var(--bar-height);
+  height: calc(var(--bar-height) - var(--safe-top));
   display: grid;
   place-items: center;
 }
@@ -140,6 +141,21 @@ button:focus-visible {
 
 @media (max-width: 1100px) {
   .brand-name {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .bar {
+    padding-right: 12px;
+  }
+
+  .brand-cell {
+    width: 52px;
+    height: 52px;
+  }
+
+  .drag {
     display: none;
   }
 }

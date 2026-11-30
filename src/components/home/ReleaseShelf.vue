@@ -187,4 +187,11 @@ onActivated(async () => {
   right: -16px;
   background: linear-gradient(270deg, var(--bg) 30%, transparent);
 }
+
+/* на телефоне полку листают пальцем */
+@media (hover: none) {
+  .nav {
+    display: none;
+  }
+}
 </style>

@@ -96,6 +96,7 @@ window.addEventListener('focus', () => { void progress.sync(false) })
 
 .main--rail {
   left: var(--rail-width);
+  bottom: var(--nav-height);
 }
 
 .main--under-bar {

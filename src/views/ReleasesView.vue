@@ -178,7 +178,7 @@ onDeactivated(() => {
 
 .content {
   position: relative;
-  padding: 0 40px;
+  padding: 0 var(--page-x);
   margin-top: -24px;
 }
 

@@ -12,9 +12,11 @@
     @blur="focused = false"
     @focus="onFocus"
     @keydown="onKeydown"
-    @mousedown="startDrag"
-    @mouseleave="hover = null"
-    @mousemove="onHover"
+    @pointercancel="cancelDrag"
+    @pointerdown="startDrag"
+    @pointerleave="onLeave"
+    @pointermove="onMove"
+    @pointerup="stopDrag"
   >
     <div class="track" />
     <div class="buffered" :style="{ width: percent(buffered) }" />
@@ -43,7 +45,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { formatDuration } from '@/utils/time'
 
 export interface SeekMark {
@@ -105,27 +107,36 @@ function timeAt (clientX: number): number {
   return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)) * props.duration
 }
 
-function onHover (event: MouseEvent): void {
-  hover.value = timeAt(event.clientX)
+// pointer capture: палец или мышь можно увести с полоски, перемотка продолжится
+function onMove (event: PointerEvent): void {
+  if (dragTime.value != null) {
+    dragTime.value = timeAt(event.clientX)
+    hover.value = dragTime.value
+  } else if (event.pointerType === 'mouse') {
+    hover.value = timeAt(event.clientX)
+  }
 }
 
-function onDrag (event: MouseEvent): void {
+function onLeave (): void {
+  if (dragTime.value == null) hover.value = null
+}
+
+function startDrag (event: PointerEvent): void {
+  if (event.button !== 0) return
+  bar.value?.setPointerCapture(event.pointerId)
   dragTime.value = timeAt(event.clientX)
   hover.value = dragTime.value
 }
 
-function stopDrag (event: MouseEvent): void {
+function stopDrag (event: PointerEvent): void {
+  if (dragTime.value == null) return
   seekTo(timeAt(event.clientX))
-  dragTime.value = null
-  window.removeEventListener('mousemove', onDrag)
-  window.removeEventListener('mouseup', stopDrag)
+  cancelDrag(event)
 }
 
-function startDrag (event: MouseEvent): void {
-  if (event.button !== 0) return
-  dragTime.value = timeAt(event.clientX)
-  window.addEventListener('mousemove', onDrag)
-  window.addEventListener('mouseup', stopDrag)
+function cancelDrag (event: PointerEvent): void {
+  dragTime.value = null
+  if (event.pointerType !== 'mouse') hover.value = null
 }
 
 // stopPropagation: иначе плеер перемотает второй раз
@@ -139,10 +150,6 @@ function onKeydown (event: KeyboardEvent): void {
   event.stopPropagation()
 }
 
-onBeforeUnmount(() => {
-  window.removeEventListener('mousemove', onDrag)
-  window.removeEventListener('mouseup', stopDrag)
-})
 </script>
 
 <style scoped>
@@ -151,6 +158,16 @@ onBeforeUnmount(() => {
   height: 16px;
   cursor: pointer;
   outline: none;
+  touch-action: none;
+}
+
+/* полоска тонкая, пальцу нужна зона побольше */
+@media (pointer: coarse) {
+  .seek::before {
+    content: '';
+    position: absolute;
+    inset: -12px 0;
+  }
 }
 
 .track,
