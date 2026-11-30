@@ -219,3 +219,22 @@ body {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* Телевизор (src/utils/tv.ts): фокус пульта виден издалека, размытие на слабых приставках выключено */
+.tv :focus-visible {
+  outline: 3px solid var(--accent) !important;
+  outline-offset: 3px;
+}
+
+.tv .main :focus {
+  scroll-margin: calc(var(--bar-height) + 24px) 48px 48px;
+}
+
+.tv * {
+  backdrop-filter: none !important;
+}
+
+/* подсказки клавиатуры (S, N) на пульте не нужны */
+.tv kbd {
+  display: none;
+}

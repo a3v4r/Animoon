@@ -9,6 +9,31 @@ export async function login (loginOrEmail: string, password: string): Promise<st
   return token
 }
 
+/**
+ * Вход по одноразовому коду (для ТВ): устройство берёт код, пользователь подтверждает его там, где уже вошёл
+ * (сайт или Animoon на телефоне/ПК), устройство забирает токен. Код живёт ~5 минут.
+ */
+export async function otpGet (deviceId: string): Promise<{ code: string, remaining: number }> {
+  const { otp, remaining_time: remaining } = await api<{ otp: { code: string }, remaining_time: number }>('/accounts/otp/get', {
+    method: 'POST',
+    body: { device_id: deviceId }
+  })
+  return { code: otp.code, remaining }
+}
+
+/** Код ещё не подтверждён — API отвечает ошибкой */
+export async function otpLogin (code: string, deviceId: string): Promise<string> {
+  const { token } = await api<{ token: string }>('/accounts/otp/login', {
+    method: 'POST',
+    body: { code: Number(code), device_id: deviceId }
+  })
+  return token
+}
+
+export function otpAccept (code: string): Promise<void> {
+  return api<void>('/accounts/otp/accept', { method: 'POST', body: { code: Number(code) } })
+}
+
 export function logout (): Promise<void> {
   return api<void>('/accounts/users/auth/logout', { method: 'POST' })
 }

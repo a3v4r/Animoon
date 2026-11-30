@@ -5,6 +5,7 @@ import App from './App.vue'
 import router from './router'
 import vuetify from './plugins/vuetify'
 import { startUiScale } from './composables/useUiScale'
+import { startTv } from './utils/tv'
 import './styles/main.scss'
 
 const app = createApp(App)
@@ -16,4 +17,7 @@ const app = createApp(App)
 void Promise.race([
   startUiScale().catch(() => {}),
   new Promise(resolve => setTimeout(resolve, 300))
-]).finally(() => app.mount('#app'))
+]).finally(() => {
+  app.mount('#app')
+  void startTv(router)
+})

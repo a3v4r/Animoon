@@ -44,6 +44,12 @@ export const useAccountStore = defineStore('account', () => {
     await init()
   }
 
+  /** Токен получен по коду (вход на ТВ) */
+  async function loginWithToken (value: string): Promise<void> {
+    setToken(value)
+    await init()
+  }
+
   async function logout (): Promise<void> {
     try {
       await accountApi.logout()
@@ -63,5 +69,5 @@ export const useAccountStore = defineStore('account', () => {
     favoriteIds.value = new Set(ids)
   }
 
-  return { token, profile, favoriteIds, isAuthorized, init, login, logout, dropSession, isFavorite, toggleFavorite }
+  return { token, profile, favoriteIds, isAuthorized, init, login, loginWithToken, logout, dropSession, isFavorite, toggleFavorite }
 })

@@ -17,6 +17,25 @@
             </div>
             <v-btn :loading="loggingOut" variant="tonal" prepend-icon="mdi-logout" @click="logout">Выйти</v-btn>
           </div>
+          <form v-if="account.isAuthorized" class="row row--wrap" @submit.prevent="acceptCode">
+            <div class="row-text">
+              <div id="otp-label" class="row-title">Вход на телевизоре</div>
+              <div class="row-sub" role="status">{{ otpStatus || 'Введите код, который Animoon показывает на экране входа ТВ.' }}</div>
+            </div>
+            <v-text-field
+              v-model="otpCode"
+              class="otp-field"
+              aria-labelledby="otp-label"
+              density="compact"
+              variant="outlined"
+              rounded="lg"
+              inputmode="numeric"
+              maxlength="6"
+              placeholder="000000"
+              hide-details
+            />
+            <v-btn :disabled="otpCode.replace(/\D/g, '').length !== 6" :loading="otpLoading" variant="tonal" type="submit">Подтвердить</v-btn>
+          </form>
           <div v-else class="row">
             <div class="row-text">
               <div class="row-title">Вы не вошли</div>
@@ -136,7 +155,8 @@
 <script setup lang="ts">
 import { getVersion } from '@tauri-apps/api/app'
 import { computed, onMounted, ref } from 'vue'
-import { mediaUrl, mirror } from '@/api/http'
+import * as accountApi from '@/api/account'
+import { ApiError, mediaUrl, mirror } from '@/api/http'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 import { useAccountStore } from '@/stores/account'
@@ -205,6 +225,26 @@ const avatar = computed(() => {
   return image ? mediaUrl(image.optimized?.thumbnail ?? image.thumbnail) : ''
 })
 
+const otpCode = ref('')
+const otpLoading = ref(false)
+const otpStatus = ref('')
+
+/** Подтвердить код с экрана ТВ: телевизор сам заберёт вход (LoginView, вход по коду) */
+async function acceptCode (): Promise<void> {
+  const code = otpCode.value.replace(/\D/g, '')
+  if (code.length !== 6 || otpLoading.value) return
+  otpLoading.value = true
+  try {
+    await accountApi.otpAccept(code)
+    otpStatus.value = 'Готово: телевизор войдёт через несколько секунд.'
+    otpCode.value = ''
+  } catch (e) {
+    otpStatus.value = e instanceof ApiError && e.status === 404 ? 'Код не найден или истёк, обновите его на ТВ.' : (e instanceof Error ? e.message : String(e))
+  } finally {
+    otpLoading.value = false
+  }
+}
+
 async function logout (): Promise<void> {
   loggingOut.value = true
   try {
@@ -256,6 +296,10 @@ onMounted(async () => {
   gap: 16px;
   min-height: 64px;
   padding: 12px 20px;
+}
+
+.otp-field {
+  flex: 0 0 140px;
 }
 
 .row--wrap {

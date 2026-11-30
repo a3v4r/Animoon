@@ -1,6 +1,9 @@
 package com.a3v4r.animoon
 
+import android.app.UiModeManager
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import android.webkit.JavascriptInterface
@@ -26,6 +29,19 @@ class MainActivity : TauriActivity() {
   }
 
   inner class Bridge(private val webView: WebView) {
+    // телевизор: интерфейс под пульт (src/utils/tv.ts)
+    @JavascriptInterface
+    fun isTv(): Boolean {
+      val uiMode = getSystemService(UiModeManager::class.java)?.currentModeType
+      return uiMode == Configuration.UI_MODE_TYPE_TELEVISION || packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    }
+
+    // «Назад» на главном экране: свернуть, а не закрыть
+    @JavascriptInterface
+    fun toBackground() {
+      runOnUiThread { moveTaskToBack(true) }
+    }
+
     // env(safe-area-inset-bottom) в WebView нулевой даже над полоской жестов, отдаём отступы сами
     @JavascriptInterface
     fun insets(): String {

@@ -1,5 +1,6 @@
 <template>
   <div
+    ref="rootEl"
     class="watch"
     :class="{ 'watch--idle': idle && !holdUi, 'watch--list': listOpen }"
     @focusin="wake"
@@ -275,6 +276,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { type PlayState, REACTIONS, type StateMessage, type SyncReason, useWatchTogetherStore } from '@/stores/watchTogether'
 import { sortEpisodes } from '@/utils/episodes'
 import { formatDuration } from '@/utils/time'
+import { isTv, releaseTvHooks, setTvBackHook, setTvKeyHook } from '@/utils/tv'
 import { windowControls } from '@/utils/window'
 
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2]
@@ -295,6 +297,7 @@ const progress = useProgressStore()
 const { settings } = useSettingsStore()
 
 const videoEl = ref<HTMLVideoElement | null>(null)
+const rootEl = ref<HTMLElement | null>(null)
 const release = ref<ReleaseFull | null>(null)
 const loading = ref(true)
 const buffering = ref(false)
@@ -945,6 +948,98 @@ function onKey (event: KeyboardEvent): void {
   }
 }
 
+/**
+ * Пульт ТВ. Панель скрыта (или фокуса в ней нет): OK — пауза, ←/→ — 10 с, ↑/↓ — показать панель и встать
+ * на «Пропустить опенинг» или паузу. Панель открыта и фокус в ней — стрелки ходят по кнопкам (utils/tv.ts).
+ */
+function onTvKey (event: KeyboardEvent): boolean {
+  const v = videoEl.value
+  if (!v) return false
+  switch (event.key) {
+    case 'MediaPlayPause':
+      togglePlay()
+      wake()
+      return true
+    case 'MediaPlay':
+      if (v.paused) togglePlay()
+      wake()
+      return true
+    case 'MediaPause':
+    case 'MediaStop':
+      if (!v.paused) togglePlay()
+      wake()
+      return true
+    case 'MediaFastForward':
+      seek(v.currentTime + 30)
+      wake()
+      return true
+    case 'MediaRewind':
+      seek(v.currentTime - 30)
+      wake()
+      return true
+    case 'MediaTrackNext':
+      goTo(next.value)
+      return true
+    case 'MediaTrackPrevious':
+      goTo(previous.value)
+      return true
+  }
+  const active = document.activeElement
+  const focused = active instanceof HTMLElement && active !== document.body && !!rootEl.value?.contains(active)
+  // «Пропустить опенинг» и «Следующая серия» видны и при скрытой панели
+  if (focused && (!idle.value || active.closest('.floating'))) {
+    wake()
+    return false
+  }
+  switch (event.key) {
+    case 'Enter':
+    case ' ':
+      togglePlay()
+      wake()
+      return true
+    case 'ArrowLeft':
+      seek(v.currentTime - 10)
+      wake()
+      return true
+    case 'ArrowRight':
+      seek(v.currentTime + 10)
+      wake()
+      return true
+    case 'ArrowUp':
+    case 'ArrowDown': {
+      wake()
+      void nextTick(() => {
+        const target = rootEl.value?.querySelector<HTMLElement>('.floating button') ?? rootEl.value?.querySelector<HTMLElement>('.ctl--play')
+        target?.focus()
+      })
+      return true
+    }
+  }
+  return false
+}
+
+/** «Назад» на пульте: закрыть список и панели, спрятать панель управления, и только потом уйти из плеера */
+function onTvBack (): boolean {
+  if (countdown.value != null) {
+    cancelCountdown()
+    return true
+  }
+  if (listOpen.value) {
+    closeList()
+    return true
+  }
+  if (sideOpen.value) {
+    sideOpen.value = false
+    return true
+  }
+  if (!idle.value && document.activeElement !== document.body && rootEl.value?.contains(document.activeElement)) {
+    ;(document.activeElement as HTMLElement).blur()
+    hideChrome()
+    return true
+  }
+  return false
+}
+
 function onWaiting (): void {
   buffering.value = true
   if (isAuto.value && !loading.value && !state.paused) auto.stallStarted()
@@ -973,6 +1068,10 @@ let autoTimer: number | undefined
 onMounted(async () => {
   window.addEventListener('keydown', onAnyKey, true)
   window.addEventListener('keydown', onKey)
+  if (isTv) {
+    setTvKeyHook(onTvKey)
+    setTvBackHook(onTvBack)
+  }
   wake()
   detachTogether = together.attach({
     current: () => ({ release: Number(props.id), ordinal: props.ordinal }),
@@ -1014,6 +1113,7 @@ onBeforeUnmount(() => {
   if (player.fullscreen && router.currentRoute.value.name !== 'watch') void toggleFullscreen()
   window.removeEventListener('keydown', onAnyKey, true)
   window.removeEventListener('keydown', onKey)
+  if (isTv) releaseTvHooks(onTvKey, onTvBack)
   window.clearTimeout(idleTimer)
   window.clearTimeout(skipTimer)
   window.clearTimeout(clickTimer)
