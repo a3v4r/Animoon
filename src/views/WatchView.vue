@@ -36,6 +36,19 @@
       <button class="ui-btn glass-btn" title="К релизу" aria-label="К релизу" @click="leave">
         <v-icon icon="mdi-arrow-left" size="20" />
       </button>
+      <button
+        v-if="together.enabled"
+        class="ui-btn glass-btn together-btn"
+        :class="{ 'together-btn--on': together.active || sideOpen, 'together-btn--unread': together.unread > 0 }"
+        title="Смотреть вместе"
+        :aria-label="together.active ? `Смотреть вместе, зрителей: ${together.peers}` : 'Смотреть вместе'"
+        :aria-expanded="sideOpen"
+        @click="sideOpen = !sideOpen"
+      >
+        <v-icon :icon="together.active ? 'mdi-account-multiple' : 'mdi-account-multiple-outline'" size="20" />
+        <span v-if="together.unread > 0" class="together-count">{{ together.unread }}</span>
+        <span v-else-if="together.active" class="together-count">{{ together.peers }}</span>
+      </button>
       <div class="titles" v-bind="dragAttrs">
         <b class="ell" v-bind="dragAttrs">{{ release?.name.main }}</b>
         <span v-if="episode" class="ell" v-bind="dragAttrs">
@@ -43,26 +56,35 @@
         </span>
       </div>
       <div class="drag" v-bind="dragAttrs" />
-      <v-menu v-if="together.enabled" v-model="togetherMenu" location="bottom end" :close-on-content-click="false" offset="8">
-        <template #activator="{ props: menuProps }">
-          <button
-            v-bind="menuProps"
-            class="ui-btn glass-btn together-btn"
-            :class="{ 'together-btn--on': together.active }"
-            title="Смотреть вместе"
-            :aria-label="together.active ? `Смотреть вместе, зрителей: ${together.peers}` : 'Смотреть вместе'"
-          >
-            <v-icon :icon="together.active ? 'mdi-account-multiple' : 'mdi-account-multiple-outline'" size="20" />
-            <span v-if="together.active" class="together-count">{{ together.peers }}</span>
-          </button>
-        </template>
-        <together-panel />
-      </v-menu>
       <window-controls v-if="!player.fullscreen" />
     </header>
 
     <transition name="fade">
       <div v-if="remoteNote" class="remote-note" role="status">{{ remoteNote }}</div>
+    </transition>
+
+    <transition name="side">
+      <aside
+        v-if="sideOpen"
+        class="together-side"
+        aria-label="Смотреть вместе"
+        @mouseenter="chromeHover = true"
+        @mouseleave="chromeHover = false"
+      >
+        <div class="side-head">
+          <b>Смотреть вместе</b>
+          <button class="ui-btn side-close" title="Закрыть" aria-label="Закрыть" @click="sideOpen = false">
+            <v-icon icon="mdi-close" size="20" />
+          </button>
+        </div>
+        <together-room compact />
+      </aside>
+    </transition>
+
+    <transition name="fade">
+      <button v-if="chatToast && !sideOpen" class="ui-btn chat-toast" @click="sideOpen = true">
+        <b>{{ chatToast.name }}</b> {{ chatToast.text }}
+      </button>
     </transition>
 
     <div v-if="touch && !loading && !error" class="touch-row chrome">
@@ -219,8 +241,8 @@ import { mediaUrl } from '@/api/http'
 import type { Episode, ReleaseFull } from '@/api/types'
 import EpisodeList from '@/components/player/EpisodeList.vue'
 import SeekBar, { type SeekMark } from '@/components/player/SeekBar.vue'
-import TogetherPanel from '@/components/player/TogetherPanel.vue'
 import WindowControls from '@/components/shell/WindowControls.vue'
+import TogetherRoom from '@/components/together/TogetherRoom.vue'
 import { type Quality, usePlayerStore } from '@/stores/player'
 import { useProgressStore } from '@/stores/progress'
 import { useReleasesStore } from '@/stores/releases'
@@ -262,8 +284,8 @@ const episodeList = ref<{ containsFocus: () => boolean } | null>(null)
 const rateMenu = ref(false)
 const qualityMenu = ref(false)
 const chromeHover = ref(false)
-const togetherMenu = ref(false)
-const holdUi = computed(() => chromeHover.value || rateMenu.value || qualityMenu.value || listOpen.value || togetherMenu.value)
+const sideOpen = ref(false)
+const holdUi = computed(() => chromeHover.value || rateMenu.value || qualityMenu.value || listOpen.value || sideOpen.value)
 
 // после автопропуска кнопка остаётся, если вернулись назад в опенинг
 const autoSkipped = ref(false)
@@ -423,9 +445,21 @@ function share (reason: SyncReason): void {
   announced = true
 }
 
+// новое сообщение чата всплывает над видео, пока панель закрыта
+const chatToast = ref<{ name: string, text: string } | null>(null)
+let chatToastTimer: number | undefined
+watch(() => together.lastChat, message => {
+  if (!message || sideOpen.value) return
+  chatToast.value = { name: message.name, text: message.text.length > 120 ? `${message.text.slice(0, 120)}…` : message.text }
+  window.clearTimeout(chatToastTimer)
+  chatToastTimer = window.setTimeout(() => { chatToast.value = null }, 6000)
+})
+watch(sideOpen, open => { if (open) chatToast.value = null })
+
 function showNote (text: string): void {
   remoteNote.value = text
   window.clearTimeout(noteTimer)
+  window.clearTimeout(chatToastTimer)
   noteTimer = window.setTimeout(() => { remoteNote.value = '' }, 2500)
 }
 
@@ -442,16 +476,18 @@ function applyRemote (message: StateMessage): void {
   const target = message.time + delay
   if (Math.abs(v.currentTime - target) > (message.reason === 'tick' ? DRIFT_TICK : DRIFT_ACTION)) {
     remoteSeek = target
-    seek(target)
+    seekTo(target)
   }
   if (message.paused && !v.paused) v.pause()
   else if (!message.paused && v.paused) void v.play().catch(() => sync())
+  // «Аня: пауза» вместо глагола: у имени неизвестен род
+  const who = together.leaderName
   switch (message.reason) {
-    case 'play': showNote('Собеседник продолжил просмотр'); break
-    case 'pause': showNote('Собеседник поставил паузу'); break
-    case 'seek': showNote(`Собеседник перемотал на ${formatDuration(message.time)}`); break
-    case 'rate': showNote(`Собеседник включил скорость ${message.rate}×`); break
-    case 'episode': showNote(`Собеседник включил серию ${message.ordinal}`); break
+    case 'play': showNote(`${who}: продолжаем`); break
+    case 'pause': showNote(`${who}: пауза`); break
+    case 'seek': showNote(`${who}: перемотка на ${formatDuration(message.time)}`); break
+    case 'rate': showNote(`${who}: скорость ${message.rate}×`); break
+    case 'episode': showNote(`${who}: серия ${message.ordinal}`); break
   }
 }
 
@@ -494,11 +530,12 @@ function saveProgress (): void {
 
 function onTimeUpdate (): void {
   sync()
-  if (settings.autoSkipOpening && !autoSkipped.value && inOpening.value) {
+  // пропуски и автопереход делает лидер, остальные едут за ним
+  if (settings.autoSkipOpening && together.isLeader && !autoSkipped.value && inOpening.value) {
     autoSkipped.value = true
     skipOpening()
   }
-  if (settings.autoSkipEnding && !endingSkipped.value && inEnding.value) {
+  if (settings.autoSkipEnding && together.isLeader && !endingSkipped.value && inEnding.value) {
     endingSkipped.value = true
     skipEnding()
   }
@@ -518,7 +555,7 @@ function onPause (): void {
 function onEnded (): void {
   saveProgress()
   void progress.flush()
-  if (settings.autoNext && next.value) startCountdown()
+  if (settings.autoNext && next.value && together.isLeader) startCountdown()
   wake()
 }
 
@@ -539,7 +576,7 @@ function cancelCountdown (): void {
 
 function togglePlay (): void {
   const v = videoEl.value
-  if (!v) return
+  if (!v || !canControl()) return
   if (v.paused) void v.play()
   else v.pause()
 }
@@ -563,8 +600,9 @@ function onSurfaceTap (event: MouseEvent): void {
   window.clearTimeout(clickTimer)
   if (double || (tapSeek.value && tapSeek.value.side === side)) {
     // серия тапов у одного края копит перемотку, как в мобильных плеерах
+    if (!canControl()) return
     const step = side === 'left' ? -10 : 10
-    seek(state.time + step)
+    seekTo(state.time + step)
     const seconds = tapSeek.value?.side === side ? tapSeek.value.seconds + 10 : 10
     tapSeek.value = { id: now, side, seconds }
     window.clearTimeout(tapSeekTimer)
@@ -603,7 +641,18 @@ function onSurfaceDblclick (): void {
   void toggleFullscreen()
 }
 
+/** Не лидер комнаты только смотрит: его нажатия не применяем, а подсказываем, кто управляет */
+function canControl (): boolean {
+  if (together.isLeader) return true
+  showNote(together.leaderOnline ? `Управляет ${together.leaderName}` : 'Лидер отключился, ждём его')
+  return false
+}
+
 function seek (time: number): void {
+  if (canControl()) seekTo(time)
+}
+
+function seekTo (time: number): void {
   if (videoEl.value) videoEl.value.currentTime = Math.max(0, Math.min(time, state.duration || time))
 }
 
@@ -640,7 +689,7 @@ function onVolumeChange (): void {
 }
 
 function setRate (rate: number): void {
-  if (videoEl.value) videoEl.value.playbackRate = rate
+  if (videoEl.value && canControl()) videoEl.value.playbackRate = rate
 }
 
 function skipOpening (): void {
@@ -655,7 +704,7 @@ function skipEnding (): void {
 }
 
 function goTo (target: Episode | undefined): void {
-  if (!target) return
+  if (!target || !canControl()) return
   cancelCountdown()
   saveProgress()
   void router.replace({ name: 'watch', params: { id: props.id, ordinal: target.ordinal } })
@@ -798,8 +847,10 @@ onMounted(async () => {
     apply: applyRemote
   })
   // ведущий раз в несколько секунд сообщает время, остальные подтягиваются, если разошлись
+  // открыли серию сами, а лидер в комнате другой: спрашиваем, где он, и переходим туда
+  if (together.active && !together.isLeader && !pendingRemote) together.requestState()
   tickTimer = window.setInterval(() => {
-    if (together.active && together.leader && !state.paused) share('tick')
+    if (together.active && together.isLeader && !state.paused) share('tick')
   }, TICK_MS)
   try {
     release.value = await releases.load(props.id)
@@ -927,6 +978,97 @@ onBeforeUnmount(() => {
 .together-count {
   font-size: 13px;
   font-weight: 700;
+}
+
+.together-btn--unread {
+  border-color: rgba(255, 181, 71, 0.6);
+  color: var(--warm);
+}
+
+.together-side {
+  position: absolute;
+  top: calc(var(--bar-height) + 8px);
+  left: max(16px, var(--safe-left));
+  bottom: 140px;
+  z-index: 5;
+  width: min(340px, calc(100% - 32px));
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 16px;
+  border-radius: 16px;
+  background: rgba(14, 16, 22, 0.86);
+  backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 16px 48px rgba(0, 0, 0, 0.5);
+}
+
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 15px;
+}
+
+.side-close {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--text-2);
+}
+
+.side-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+
+.side-enter-active,
+.side-leave-active {
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+.side-enter-from,
+.side-leave-to {
+  opacity: 0;
+  transform: translateX(-16px);
+}
+
+.chat-toast {
+  position: absolute;
+  left: max(16px, var(--safe-left));
+  bottom: 150px;
+  z-index: 4;
+  max-width: min(420px, calc(100% - 32px));
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(14, 16, 22, 0.82);
+  backdrop-filter: blur(16px);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 19px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.chat-toast b {
+  margin-right: 4px;
+  color: var(--accent);
+}
+
+@media (max-width: 760px), (max-height: 500px) {
+  .together-side {
+    top: calc(var(--safe-top) + 8px);
+    left: max(8px, var(--safe-left));
+    bottom: 110px;
+    width: min(340px, calc(100% - 16px));
+  }
+
+  .chat-toast {
+    left: max(8px, var(--safe-left));
+    bottom: 120px;
+  }
 }
 
 .remote-note {

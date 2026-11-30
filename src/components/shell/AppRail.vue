@@ -17,6 +17,9 @@
         @click="onClick($event, item.name, navigate)"
       >
         <v-icon :icon="isActive(item.name) ? item.activeIcon : item.icon" size="22" />
+        <span v-if="item.name === 'together' && together.active" class="rail-badge" :class="{ 'rail-badge--unread': together.unread > 0 }">
+          {{ together.unread > 0 ? together.unread : together.peers }}
+        </span>
       </a>
     </router-link>
 
@@ -41,10 +44,12 @@
 <script setup lang="ts">
 import { useRoute } from 'vue-router'
 import { SECTIONS } from '@/router/sections'
+import { useWatchTogetherStore } from '@/stores/watchTogether'
 
 const emit = defineEmits<{ reselect: [] }>()
 
 const route = useRoute()
+const together = useWatchTogetherStore()
 
 const items = SECTIONS
 
@@ -121,6 +126,28 @@ function onClick (e: MouseEvent, name: string, navigate: (e?: MouseEvent) => unk
 
 .spacer {
   flex: 1;
+}
+
+/* в комнате: число зрителей, при непрочитанном чате — число сообщений */
+.rail-badge {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+.rail-badge--unread {
+  background: var(--warm);
+  color: var(--warm-ink);
 }
 
 @media (max-width: 760px) {

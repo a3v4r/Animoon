@@ -10,7 +10,8 @@ export const SECTIONS: Section[] = [
   { name: 'releases', title: 'Главная', icon: 'mdi-home-variant-outline', activeIcon: 'mdi-home-variant', keywords: ['новые серии', 'релизы', 'лента'] },
   { name: 'catalog', title: 'Каталог', icon: 'mdi-view-grid-outline', activeIcon: 'mdi-view-grid', keywords: ['фильтры', 'жанры', 'все аниме'] },
   { name: 'schedule', title: 'Расписание', icon: 'mdi-calendar-blank-outline', activeIcon: 'mdi-calendar-blank', keywords: ['сегодня', 'неделя', 'выход серий'] },
-  { name: 'favorites', title: 'Избранное', icon: 'mdi-heart-outline', activeIcon: 'mdi-heart', keywords: ['мои', 'сохранённые'] }
+  { name: 'favorites', title: 'Избранное', icon: 'mdi-heart-outline', activeIcon: 'mdi-heart', keywords: ['мои', 'сохранённые'] },
+  { name: 'together', title: 'Вместе', icon: 'mdi-account-multiple-outline', activeIcon: 'mdi-account-multiple', keywords: ['комната', 'совместный просмотр', 'чат', 'друзья'] }
 ]
 
 export const SETTINGS_SECTION: Section = {
