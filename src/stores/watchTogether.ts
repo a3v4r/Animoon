@@ -21,6 +21,11 @@ const LEADER_GRACE_MS = 31000
 const CLIENT_KEY = 'together.client'
 const NAME_KEY = 'together.name'
 const SHARE_KEY = 'together.share'
+const ROOM_KEY = 'together.room'
+export const REACTIONS = ['😂', '😱', '🔥', '❤️', '👏', '😭']
+const REACTION_MS = 3000
+const REACTION_COOLDOWN_MS = 600
+const SEND_GAP_MS = 120
 
 export type SyncReason = 'play' | 'pause' | 'seek' | 'rate' | 'episode' | 'tick' | 'hello'
 
@@ -46,6 +51,7 @@ export interface Activity { release: number, ordinal: string, title: string }
 export interface Friend { client: string, name: string, code: string, online: boolean, activity: Activity | null }
 export interface FriendRequest { client: string, name: string, code: string }
 export interface Invite { from: { client: string, name: string }, room: string, activity: Activity | null }
+export interface Reaction { id: string, from: string, name: string, emoji: string }
 
 interface Roster { leader: string | null, members: Member[], pausers?: string[], pauseAll?: boolean }
 
@@ -62,6 +68,8 @@ type Incoming =
   | { t: 'request-sent', name: string }
   | { t: 'invite' } & Invite
   | { t: 'invited', to: string }
+  | { t: 'buffer', from: string, on: boolean }
+  | ({ t: 'react' } & Reaction)
   | { t: 'ack', peers?: number }
   | { t: 'error', code: string }
   | { t: 'pong' | 'left' }
@@ -140,6 +148,9 @@ export const useWatchTogetherStore = defineStore('watchTogether', () => {
   const invite = ref<Invite | null>(null)
   const friendNotice = ref('')
   const invited = ref<Set<string>>(new Set())
+  /** у кого из участников сейчас подгружается видео */
+  const buffering = ref<Set<string>>(new Set())
+  const reactions = ref<Reaction[]>([])
 
   let pending: StateMessage | null = null
   let socket: WebSocket | null = null
@@ -149,6 +160,8 @@ export const useWatchTogetherStore = defineStore('watchTogether', () => {
   let pingTimer: number | undefined
   let graceTimer: number | undefined
   let noticeTimer: number | undefined
+  let lastReaction = 0
+  let bufferSent = false
   let activity: Activity | null = null
   /** позвать после входа в комнату, которую создаём ради приглашения */
   let queuedInvites: string[] = []
@@ -166,12 +179,35 @@ export const useWatchTogetherStore = defineStore('watchTogether', () => {
     return attempt > 0 ? 'reconnecting' : 'connecting'
   })
   const onlineFriends = computed(() => friends.value.filter(f => f.online))
+  /** имена тех, кого ждём (у них подгружается видео) */
+  const waitingFor = computed(() => members.value.filter(m => buffering.value.has(m.client)).map(m => m.name))
 
   watch(name, value => localStorage.setItem(NAME_KEY, value))
   watch(share, value => localStorage.setItem(SHARE_KEY, value ? '1' : '0'))
 
+  // Шлюз Яндекса разбирает из одного TCP-пакета только первый кадр: два сообщения подряд (auth и join при
+  // запуске) — и второе ждёт, пока придёт что-то ещё. Поэтому исходящие идут очередью с промежутком
+  let outbox: string[] = []
+  let lastSent = 0
+  let flushTimer: number | undefined
+
+  function flush (): void {
+    if (flushTimer !== undefined || !outbox.length) return
+    flushTimer = window.setTimeout(() => {
+      flushTimer = undefined
+      const data = outbox.shift()
+      if (data && socket?.readyState === WebSocket.OPEN) {
+        socket.send(data)
+        lastSent = Date.now()
+      }
+      flush()
+    }, Math.max(0, lastSent + SEND_GAP_MS - Date.now()))
+  }
+
   function send (message: object): void {
-    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
+    if (socket?.readyState !== WebSocket.OPEN) return
+    outbox.push(JSON.stringify(message))
+    flush()
   }
 
   function notice (text: string): void {
@@ -183,6 +219,9 @@ export const useWatchTogetherStore = defineStore('watchTogether', () => {
   function applyRoster (roster: Roster): void {
     members.value = roster.members
     leader.value = roster.leader
+    // ушедших больше не ждём
+    const present = new Set(roster.members.map(m => m.client))
+    if ([...buffering.value].some(id => !present.has(id))) buffering.value = new Set([...buffering.value].filter(id => present.has(id)))
     pausers.value = roster.pausers ?? []
     pauseAll.value = roster.pauseAll ?? false
     window.clearTimeout(graceTimer)
@@ -241,8 +280,23 @@ export const useWatchTogetherStore = defineStore('watchTogether', () => {
       case 'invited':
         invited.value = new Set([...invited.value, message.to])
         break
+      case 'buffer': {
+        const next = new Set(buffering.value)
+        if (message.on) next.add(message.from)
+        else next.delete(message.from)
+        buffering.value = next
+        break
+      }
+      case 'react':
+        addReaction(message)
+        break
       case 'joined':
         joined.value = true
+        // после перезапуска приложения вернёмся в эту же комнату
+        try {
+          localStorage.setItem(ROOM_KEY, message.room)
+        } catch {
+        }
         attempt = 0
         error.value = ''
         applyRoster(message)
@@ -319,6 +373,8 @@ export const useWatchTogetherStore = defineStore('watchTogether', () => {
     ws.onclose = () => {
       if (socket !== ws) return
       socket = null
+      // недоотправленное относилось к старому соединению; после переподключения auth и join уйдут заново
+      outbox = []
       online.value = false
       joined.value = false
       window.clearInterval(pingTimer)
@@ -328,10 +384,12 @@ export const useWatchTogetherStore = defineStore('watchTogether', () => {
     }
   }
 
-  /** Подключиться при запуске приложения: друзья видят, что вы в сети */
+  /** Подключиться при запуске приложения: друзья видят, что вы в сети; вернуться в прошлую комнату */
   function start (): void {
     if (started || !enabled) return
     started = true
+    const saved = localStorage.getItem(ROOM_KEY)
+    if (saved && normalizeRoom(saved).length === 6) room.value = normalizeRoom(saved)
     connect()
   }
 
@@ -363,6 +421,10 @@ export const useWatchTogetherStore = defineStore('watchTogether', () => {
   function leave (): void {
     window.clearTimeout(graceTimer)
     if (room.value) send({ t: 'leave' })
+    localStorage.removeItem(ROOM_KEY)
+    buffering.value = new Set()
+    reactions.value = []
+    bufferSent = false
     room.value = null
     joined.value = false
     members.value = []
@@ -474,6 +536,26 @@ export const useWatchTogetherStore = defineStore('watchTogether', () => {
     send({ t: 'activity', activity: value })
   }
 
+  /** У меня подгружается видео (или догрузилось); шлём только смену состояния */
+  function setBuffering (on: boolean): void {
+    if (!active.value || on === bufferSent) return
+    bufferSent = on
+    send({ t: 'buffer', on })
+  }
+
+  function addReaction (reaction: Reaction): void {
+    if (reactions.value.some(r => r.id === reaction.id)) return
+    reactions.value = [...reactions.value, reaction].slice(-20)
+    window.setTimeout(() => { reactions.value = reactions.value.filter(r => r.id !== reaction.id) }, REACTION_MS)
+  }
+
+  function react (emoji: string): void {
+    const now = Date.now()
+    if (!active.value || now - lastReaction < REACTION_COOLDOWN_MS) return
+    lastReaction = now
+    send({ t: 'react', emoji })
+  }
+
   function requestState (): void {
     send({ t: 'hello' })
   }
@@ -492,7 +574,8 @@ export const useWatchTogetherStore = defineStore('watchTogether', () => {
   return {
     enabled, me, online, room, status, members, leader, pausers, pauseAll, canPause, chat, unread, chatVisible, error, roomState, name, lastChat,
     active, isLeader, leaderName, leaderOnline, peers, displayName,
-    myCode, friends, onlineFriends, requests, share, invite, friendNotice, invited,
+    myCode, friends, onlineFriends, requests, share, invite, friendNotice, invited, buffering, waitingFor, reactions,
+    setBuffering, react,
     start, create, join, leave, broadcast, sendChat, transferLead, setPausePermission, setPauseAll, rename, markRead, requestState, attach, takePending,
     addFriend, acceptFriend, declineFriend, removeFriend, inviteFriend, acceptInvite, declineInvite, setShare, setActivity
   }

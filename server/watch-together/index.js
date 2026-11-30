@@ -25,6 +25,7 @@ const MAX_CHAT = 500
 const CHAT_HISTORY = 50
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const CODE_RE = /^[A-Z2-9]{8}$/
+const REACTIONS = ['😂', '😱', '🔥', '❤️', '👏', '😭']
 const MAX_FRIENDS = 100
 const MAX_REQUESTS = 50
 // шлюз рвёт соединение раз в час: ведущий переподключается за секунды, роль за ним держим
@@ -516,6 +517,18 @@ async function handler (event, context) {
       }
       await broadcast(token, room, members, roster(members, meta), client)
       return reply(roster(members, meta))
+    }
+    case 'buffer': {
+      // у участника подгружается видео: лидер ставит паузу у всех и ждёт его
+      await broadcast(token, room, members, { t: 'buffer', from: client, on: !!message.on }, client)
+      return reply({ t: 'ack', peers: members.length })
+    }
+    case 'react': {
+      const emoji = String(message.emoji ?? '')
+      if (!REACTIONS.includes(emoji)) return reply({ t: 'error', code: 'bad-emoji' })
+      const reaction = { t: 'react', from: client, name: me.name, emoji, id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}` }
+      await broadcast(token, room, members, reaction, client)
+      return reply(reaction)
     }
     case 'chat': {
       const text = String(message.text ?? '').trim().slice(0, MAX_CHAT)

@@ -49,6 +49,18 @@
         <span v-if="together.unread > 0" class="together-count">{{ together.unread }}</span>
         <span v-else-if="together.active" class="together-count">{{ together.peers }}</span>
       </button>
+      <v-menu v-if="together.active" v-model="reactMenu" location="bottom start" offset="8">
+        <template #activator="{ props: menuProps }">
+          <button v-bind="menuProps" class="ui-btn glass-btn" title="Реакция" aria-label="Отправить реакцию">
+            <v-icon icon="mdi-emoticon-outline" size="20" />
+          </button>
+        </template>
+        <div class="reaction-picker">
+          <button v-for="emoji in REACTIONS" :key="emoji" class="ui-btn reaction-btn" :aria-label="`Реакция ${emoji}`" @click="together.react(emoji)">
+            {{ emoji }}
+          </button>
+        </div>
+      </v-menu>
       <div class="titles" v-bind="dragAttrs">
         <b class="ell" v-bind="dragAttrs">{{ release?.name.main }}</b>
         <span v-if="episode" class="ell" v-bind="dragAttrs">
@@ -59,9 +71,19 @@
       <window-controls v-if="!player.fullscreen" />
     </header>
 
-    <transition name="fade">
-      <div v-if="remoteNote" class="remote-note" role="status">{{ remoteNote }}</div>
+    <transition name="fade" mode="out-in">
+      <div v-if="remoteNote" key="note" class="remote-note" role="status">{{ remoteNote }}</div>
+      <div v-else-if="waitText" key="wait" class="remote-note" role="status">
+        <v-progress-circular indeterminate size="14" width="2" /> {{ waitText }}
+      </div>
     </transition>
+
+    <div class="reactions" aria-hidden="true">
+      <span v-for="reaction in together.reactions" :key="reaction.id" class="reaction" :style="{ left: reactionLeft(reaction.id) }">
+        <span class="reaction-emoji">{{ reaction.emoji }}</span>
+        <span class="reaction-name">{{ reaction.name }}</span>
+      </span>
+    </div>
 
     <transition name="side">
       <aside
@@ -247,7 +269,7 @@ import { type Quality, usePlayerStore } from '@/stores/player'
 import { useProgressStore } from '@/stores/progress'
 import { useReleasesStore } from '@/stores/releases'
 import { useSettingsStore } from '@/stores/settings'
-import { type PlayState, type StateMessage, type SyncReason, useWatchTogetherStore } from '@/stores/watchTogether'
+import { type PlayState, REACTIONS, type StateMessage, type SyncReason, useWatchTogetherStore } from '@/stores/watchTogether'
 import { sortEpisodes } from '@/utils/episodes'
 import { formatDuration } from '@/utils/time'
 import { windowControls } from '@/utils/window'
@@ -285,7 +307,7 @@ const rateMenu = ref(false)
 const qualityMenu = ref(false)
 const chromeHover = ref(false)
 const sideOpen = ref(false)
-const holdUi = computed(() => chromeHover.value || rateMenu.value || qualityMenu.value || listOpen.value || sideOpen.value)
+const holdUi = computed(() => chromeHover.value || rateMenu.value || qualityMenu.value || listOpen.value || sideOpen.value || reactMenu.value)
 
 // после автопропуска кнопка остаётся, если вернулись назад в опенинг
 const autoSkipped = ref(false)
@@ -456,10 +478,79 @@ watch(() => together.lastChat, message => {
 })
 watch(sideOpen, open => { if (open) chatToast.value = null })
 
+// «Ждём всех»: у кого-то видео подгружается дольше секунды — лидер ставит паузу у всех и продолжает, когда все
+// догрузились. Догрузку меряем по readyState: пауза её не означает, а сразу после паузы буфер ещё пуст
+const BUFFER_DELAY_MS = 1200
+const WAIT_LIMIT_MS = 30000
+const HAVE_FUTURE_DATA = 3
+let bufferTimer: number | undefined
+let bufferPoll: number | undefined
+let waitGiveUpTimer: number | undefined
+const selfWaiting = ref(false)
+let autoPaused = false
+let gaveUp = false
+
+watch(buffering, value => {
+  window.clearTimeout(bufferTimer)
+  if (!value || !together.active) return
+  bufferTimer = window.setTimeout(() => {
+    const v = videoEl.value
+    if (!v || !buffering.value || v.readyState >= HAVE_FUTURE_DATA) return
+    if (together.isLeader) selfWaiting.value = true
+    else together.setBuffering(true)
+    window.clearInterval(bufferPoll)
+    bufferPoll = window.setInterval(() => {
+      if ((videoEl.value?.readyState ?? 0) < HAVE_FUTURE_DATA) return
+      window.clearInterval(bufferPoll)
+      selfWaiting.value = false
+      together.setBuffering(false)
+    }, 500)
+  }, BUFFER_DELAY_MS)
+})
+
+const waitText = computed(() => {
+  if (!together.active) return ''
+  if (together.waitingFor.length) return `Ждём: ${together.waitingFor.join(', ')}`
+  return selfWaiting.value && together.peers > 1 ? 'Ждём, пока догрузится у вас' : ''
+})
+
+watch(() => together.active && together.isLeader && (together.waitingFor.length > 0 || selfWaiting.value), waiting => {
+  const v = videoEl.value
+  if (!v) return
+  window.clearTimeout(waitGiveUpTimer)
+  if (waiting && !gaveUp) {
+    if (!v.paused) {
+      autoPaused = true
+      v.pause()
+    }
+    // не держим всех вечно из-за одного медленного интернета
+    waitGiveUpTimer = window.setTimeout(() => {
+      if (!autoPaused) return
+      gaveUp = true
+      autoPaused = false
+      showNote(`${together.waitingFor.join(', ') || 'Кто-то'} отстаёт, продолжаем`)
+      void v.play().catch(() => sync())
+    }, WAIT_LIMIT_MS)
+  } else if (!waiting) {
+    gaveUp = false
+    if (autoPaused) {
+      autoPaused = false
+      void v.play().catch(() => sync())
+    }
+  }
+})
+
+// реакции всплывают в правой части экрана, место выбираем по id, чтобы у всех совпадало
+function reactionLeft (id: string): string {
+  let hash = 0
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return `${58 + (hash % 32)}%`
+}
+const reactMenu = ref(false)
+
 function showNote (text: string): void {
   remoteNote.value = text
   window.clearTimeout(noteTimer)
-  window.clearTimeout(chatToastTimer)
   noteTimer = window.setTimeout(() => { remoteNote.value = '' }, 2500)
 }
 
@@ -889,6 +980,11 @@ onBeforeUnmount(() => {
   window.clearTimeout(clickTimer)
   window.clearTimeout(tapSeekTimer)
   window.clearTimeout(noteTimer)
+  window.clearTimeout(chatToastTimer)
+  window.clearTimeout(bufferTimer)
+  window.clearTimeout(waitGiveUpTimer)
+  window.clearInterval(bufferPoll)
+  together.setBuffering(false)
   window.clearInterval(tickTimer)
   window.clearInterval(countdownTimer)
   detachTogether?.()
@@ -991,6 +1087,79 @@ onBeforeUnmount(() => {
   font-weight: 700;
 }
 
+.reaction-picker {
+  display: flex;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(14, 16, 22, 0.94);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+.reaction-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  font-size: 22px;
+  line-height: 40px;
+}
+
+.reaction-btn:hover,
+.reaction-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+  outline: none;
+}
+
+.reactions {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.reaction {
+  position: absolute;
+  bottom: 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: reaction-rise 3s ease-out forwards;
+}
+
+.reaction-emoji {
+  font-size: 40px;
+  line-height: 1;
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.5));
+}
+
+.reaction-name {
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.5);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+@keyframes reaction-rise {
+  0% { opacity: 0; transform: translateY(20px) scale(0.6); }
+  12% { opacity: 1; transform: translateY(0) scale(1.1); }
+  20% { transform: translateY(-10px) scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-220px) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reaction {
+    animation: reaction-fade 3s linear forwards;
+  }
+
+  @keyframes reaction-fade {
+    0%, 80% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+}
+
 .together-btn--unread {
   border-color: rgba(255, 181, 71, 0.6);
   color: var(--warm);
@@ -1083,6 +1252,9 @@ onBeforeUnmount(() => {
 }
 
 .remote-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   position: absolute;
   left: 50%;
   top: calc(var(--bar-height) + 12px);
