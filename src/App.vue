@@ -15,6 +15,7 @@
       </router-view>
     </main>
     <update-banner :hide-plaque="hideChrome" />
+    <invite-banner />
   </v-app>
 </template>
 
@@ -24,11 +25,13 @@ import { type RouteLocationNormalizedLoaded, useRoute, useRouter } from 'vue-rou
 import AppRail from '@/components/shell/AppRail.vue'
 import AppTitleBar from '@/components/shell/AppTitleBar.vue'
 import UpdateBanner from '@/components/shell/UpdateBanner.vue'
+import InviteBanner from '@/components/together/InviteBanner.vue'
 import { useAccountStore } from '@/stores/account'
 import { useEpisodeIndexStore } from '@/stores/episodeIndex'
 import { useNotificationsStore } from '@/stores/notifications'
 import { useProgressStore } from '@/stores/progress'
 import { useUpdaterStore } from '@/stores/updater'
+import { useWatchTogetherStore } from '@/stores/watchTogether'
 
 const route = useRoute()
 const router = useRouter()
@@ -72,9 +75,11 @@ function scrollToTop (): void {
 }
 
 const updater = useUpdaterStore()
+const together = useWatchTogetherStore()
 
 onMounted(async () => {
   updater.start()
+  together.start()
   await account.init()
   notifications.start()
   await progress.sync()

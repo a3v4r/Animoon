@@ -52,6 +52,7 @@ create_table () {
   esac
 }
 create_table connections '{"TableName":"connections","AttributeDefinitions":[{"AttributeName":"id","AttributeType":"S"}],"KeySchema":[{"AttributeName":"id","KeyType":"HASH"}]}'
+create_table users '{"TableName":"users","AttributeDefinitions":[{"AttributeName":"id","AttributeType":"S"}],"KeySchema":[{"AttributeName":"id","KeyType":"HASH"}]}'
 create_table rooms '{"TableName":"rooms","AttributeDefinitions":[{"AttributeName":"room","AttributeType":"S"},{"AttributeName":"id","AttributeType":"S"}],"KeySchema":[{"AttributeName":"room","KeyType":"HASH"},{"AttributeName":"id","KeyType":"RANGE"}]}'
 
 # функция

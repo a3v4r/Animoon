@@ -58,6 +58,24 @@
           <span class="member-name ell">{{ member.name }}</span>
           <span v-if="member.client === together.me" class="member-tag">вы</span>
           <button
+            v-if="together.isLeader && member.client !== together.leader"
+            class="ui-btn perm-btn"
+            :class="{ 'perm-btn--on': together.pauseAll || together.pausers.includes(member.client) }"
+            :disabled="together.pauseAll"
+            :aria-pressed="together.pauseAll || together.pausers.includes(member.client)"
+            :title="together.pausers.includes(member.client) ? `Запретить паузу: ${member.name}` : `Разрешить паузу: ${member.name}`"
+            @click="together.setPausePermission(member.client, !together.pausers.includes(member.client))"
+          >
+            <v-icon icon="mdi-play-pause" size="16" />
+          </button>
+          <v-icon
+            v-else-if="member.client !== together.leader && (together.pauseAll || together.pausers.includes(member.client))"
+            class="member-perm"
+            icon="mdi-play-pause"
+            size="16"
+            title="Может ставить паузу"
+          />
+          <button
             v-if="together.isLeader && member.client !== together.me"
             class="ui-btn lead-btn"
             :title="`Сделать лидером: ${member.name}`"
@@ -67,6 +85,18 @@
           </button>
         </li>
       </ul>
+      <div v-if="together.isLeader && together.peers > 1" class="pause-all">
+        <toggle-switch :model-value="together.pauseAll" @update:model-value="together.setPauseAll($event)">
+          Пауза у всех
+        </toggle-switch>
+      </div>
+
+      <button class="ui-btn invite-toggle" :aria-expanded="showFriends" @click="showFriends = !showFriends">
+        <v-icon :icon="showFriends ? 'mdi-chevron-up' : 'mdi-account-plus-outline'" size="18" />
+        Позвать друзей
+        <span v-if="together.onlineFriends.length" class="online-count">{{ together.onlineFriends.length }} в сети</span>
+      </button>
+      <friends-list v-if="showFriends" class="invite-list" compact />
 
       <div class="chat">
         <div ref="listEl" class="chat-list" aria-label="Чат" aria-live="polite" role="log">
@@ -102,6 +132,8 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import FriendsList from '@/components/together/FriendsList.vue'
+import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 import { pluralize } from '@/utils/plural'
 import { useWatchTogetherStore } from '@/stores/watchTogether'
 
@@ -113,6 +145,7 @@ const draft = ref('')
 const copied = ref(false)
 const nameInput = ref(together.name)
 const listEl = ref<HTMLElement | null>(null)
+const showFriends = ref(false)
 
 const statusText = computed(() => {
   if (together.status === 'connecting') return 'Подключаемся…'
@@ -120,7 +153,9 @@ const statusText = computed(() => {
   if (!together.leaderOnline) return `${together.leaderName} отключился. Если не вернётся за полминуты, лидером станет следующий.`
   const others = together.peers - 1
   if (others === 0) return 'Отправьте код другу, и он сможет присоединиться.'
-  const who = together.isLeader ? 'Вы лидер: управляете просмотром' : `Управляет ${together.leaderName}`
+  const who = together.isLeader
+    ? 'Вы лидер: управляете просмотром'
+    : `Управляет ${together.leaderName}${together.canPause ? ', вам можно ставить паузу' : ''}`
   return `${who}. С вами ${others} ${pluralize(others, ['зритель', 'зрителя', 'зрителей'])}.`
 })
 
@@ -320,6 +355,66 @@ watch(() => together.unread, value => { if (value) together.markRead() })
   color: var(--warm);
   font-size: 12px;
   font-weight: 600;
+}
+
+.perm-btn {
+  width: 28px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-3);
+}
+
+.perm-btn--on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.perm-btn:disabled {
+  cursor: default;
+}
+
+.perm-btn:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.member-perm {
+  color: var(--accent);
+}
+
+.pause-all {
+  margin: -4px 0 8px;
+}
+
+.invite-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin-bottom: 8px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.invite-toggle:hover {
+  background: var(--accent-soft);
+}
+
+.online-count {
+  margin-left: auto;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.invite-list {
+  max-height: 180px;
+  margin-bottom: 10px;
+  overflow-y: auto;
 }
 
 .chat {

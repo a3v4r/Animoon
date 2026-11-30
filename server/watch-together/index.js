@@ -1,12 +1,16 @@
 // Ретранслятор «Смотреть вместе» для Yandex Cloud Functions (Node.js, CommonJS, без зависимостей).
 // API Gateway держит WebSocket-соединения и зовёт функцию на каждое событие. Функция ничего не помнит
 // между вызовами, поэтому комнаты хранятся в YDB (Document API, совместим с DynamoDB).
-// Видео сервер не трогает: пересылает команды плеера и чат между участниками комнаты.
+// Видео сервер не трогает: пересылает команды плеера и чат между участниками комнаты, а ещё держит друзей:
+// приложение подключено всё время, пока открыто, поэтому видно, кто в сети, и можно позвать друга в комнату.
 //
 // Таблицы:
-//   connections (id = соединение) → room, client
+//   connections (id = соединение) → client, room (если в комнате)
+//   users (id = client) — code (код друга), name, conn (пусто — не в сети), friends и requests (JSON id), share, activity;
+//                        и записи id = 'code:XXXXXXXX' → client для поиска по коду
 //   rooms (room, id) — участники: id = client (постоянный id приложения, переживает переподключение), conn, name, at;
-//                      и служебная запись id = '~meta': leader, leaderGoneAt, chat (JSON последних сообщений)
+//                      и служебная запись id = '~meta': leader, leaderGoneAt, chat (JSON последних сообщений),
+//                      pausers (кому лидер разрешил паузу) и pauseAll (пауза разрешена всем)
 
 const DOCAPI = process.env.DOCAPI_ENDPOINT
 const SEND_URL = id =>
@@ -19,6 +23,10 @@ const MAX_MESSAGE = 4096
 const MAX_NAME = 32
 const MAX_CHAT = 500
 const CHAT_HISTORY = 50
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const CODE_RE = /^[A-Z2-9]{8}$/
+const MAX_FRIENDS = 100
+const MAX_REQUESTS = 50
 // шлюз рвёт соединение раз в час: ведущий переподключается за секунды, роль за ним держим
 const LEADER_GRACE_MS = 30000
 
@@ -41,7 +49,192 @@ const N = value => ({ N: String(value) })
 
 async function connection (token, id) {
   const { Item } = await db(token, 'GetItem', { TableName: 'connections', Key: { id: S(id) } })
-  return Item ? { room: Item.room.S, client: Item.client?.S ?? null } : null
+  return Item ? { room: Item.room?.S ?? null, client: Item.client?.S ?? null } : null
+}
+
+function bindConnection (token, conn, client, room = null) {
+  const Item = { id: S(conn), client: S(client) }
+  if (room) Item.room = S(room)
+  return db(token, 'PutItem', { TableName: 'connections', Item })
+}
+
+// ---------- друзья ----------
+
+async function getUser (token, client) {
+  const { Item } = await db(token, 'GetItem', { TableName: 'users', Key: { id: S(client) } })
+  if (!Item || !Item.code) return null
+  return {
+    client,
+    code: Item.code.S,
+    name: Item.name?.S ?? 'Зритель',
+    conn: Item.conn?.S ?? '',
+    friends: JSON.parse(Item.friends?.S ?? '[]'),
+    requests: JSON.parse(Item.requests?.S ?? '[]'),
+    share: Item.share?.BOOL ?? false,
+    activity: JSON.parse(Item.activity?.S ?? 'null')
+  }
+}
+
+function putUser (token, u) {
+  return db(token, 'PutItem', {
+    TableName: 'users',
+    Item: {
+      id: S(u.client),
+      code: S(u.code),
+      name: S(u.name),
+      conn: S(u.conn),
+      friends: S(JSON.stringify(u.friends)),
+      requests: S(JSON.stringify(u.requests)),
+      share: { BOOL: !!u.share },
+      activity: S(JSON.stringify(u.activity ?? null)),
+      seen: N(Date.now())
+    }
+  })
+}
+
+async function createCode (token, client) {
+  for (;;) {
+    const bytes = require('crypto').randomBytes(8)
+    const code = Array.from(bytes, b => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('')
+    const { Item } = await db(token, 'GetItem', { TableName: 'users', Key: { id: S(`code:${code}`) } })
+    if (Item) continue
+    await db(token, 'PutItem', { TableName: 'users', Item: { id: S(`code:${code}`), client: S(client) } })
+    return code
+  }
+}
+
+async function userByCode (token, code) {
+  const { Item } = await db(token, 'GetItem', { TableName: 'users', Key: { id: S(`code:${code}`) } })
+  return Item ? getUser(token, Item.client.S) : null
+}
+
+/** Как друг видит пользователя: что смотрит — только если тот разрешил */
+const friendView = u => ({
+  client: u.client,
+  name: u.name,
+  code: u.code,
+  online: !!u.conn,
+  activity: u.share && u.conn ? u.activity : null
+})
+
+/** Шлёт пользователю, если он в сети; соединение, которого уже нет, сбрасывает */
+async function sendUser (token, u, message) {
+  if (!u?.conn) return false
+  const ok = await send(token, u.conn, JSON.stringify(message)).catch(() => true)
+  if (!ok) {
+    u.conn = ''
+    await putUser(token, u)
+  }
+  return ok
+}
+
+async function notifyFriends (token, u) {
+  const view = friendView(u)
+  await Promise.all(u.friends.map(async id => sendUser(token, await getUser(token, id), { t: 'friend', friend: view })))
+}
+
+async function meMessage (token, u) {
+  const [friends, requests] = await Promise.all([
+    Promise.all(u.friends.map(id => getUser(token, id))),
+    Promise.all(u.requests.map(id => getUser(token, id)))
+  ])
+  return {
+    t: 'me',
+    code: u.code,
+    share: u.share,
+    friends: friends.filter(Boolean).map(friendView),
+    requests: requests.filter(Boolean).map(r => ({ client: r.client, name: r.name, code: r.code }))
+  }
+}
+
+function cleanActivity (value) {
+  if (!value || typeof value !== 'object') return null
+  const release = Number(value.release)
+  if (!Number.isInteger(release) || release <= 0) return null
+  return { release, ordinal: String(value.ordinal ?? '').slice(0, 12), title: String(value.title ?? '').slice(0, 120) }
+}
+
+async function befriend (token, a, b) {
+  for (const [x, y] of [[a, b], [b, a]]) {
+    x.requests = x.requests.filter(id => id !== y.client)
+    if (!x.friends.includes(y.client)) x.friends.push(y.client)
+  }
+  await Promise.all([putUser(token, a), putUser(token, b)])
+}
+
+/** Сообщения про друзей; null — не про друзей */
+async function handleFriends (token, conn, client, message) {
+  const kinds = ['activity', 'share', 'friend-add', 'friend-accept', 'friend-decline', 'friend-remove', 'invite']
+  if (!kinds.includes(message.t)) return null
+  const u = await getUser(token, client)
+  if (!u) return { t: 'error', code: 'no-auth' }
+  switch (message.t) {
+    case 'activity':
+      u.activity = cleanActivity(message.activity)
+      await putUser(token, u)
+      await notifyFriends(token, u)
+      return { t: 'ack' }
+    case 'share':
+      u.share = !!message.share
+      await putUser(token, u)
+      await notifyFriends(token, u)
+      return { t: 'ack' }
+    case 'friend-add': {
+      const code = String(message.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+      if (!CODE_RE.test(code)) return { t: 'error', code: 'bad-code' }
+      const other = await userByCode(token, code)
+      if (!other) return { t: 'error', code: 'no-user' }
+      if (other.client === u.client) return { t: 'error', code: 'self' }
+      if (u.friends.includes(other.client)) return meMessage(token, u)
+      if (u.friends.length >= MAX_FRIENDS) return { t: 'error', code: 'too-many' }
+      // встречная заявка: дружба сразу
+      if (u.requests.includes(other.client)) {
+        await befriend(token, u, other)
+        await sendUser(token, other, { t: 'friend', friend: friendView(u) })
+        return meMessage(token, u)
+      }
+      if (!other.requests.includes(u.client)) {
+        if (other.requests.length >= MAX_REQUESTS) return { t: 'error', code: 'too-many' }
+        other.requests.push(u.client)
+        await putUser(token, other)
+        await sendUser(token, other, { t: 'request', from: { client: u.client, name: u.name, code: u.code } })
+      }
+      return { t: 'request-sent', name: other.name }
+    }
+    case 'friend-accept': {
+      if (!u.requests.includes(message.client)) return { t: 'error', code: 'no-request' }
+      const other = await getUser(token, message.client)
+      if (!other) return { t: 'error', code: 'no-user' }
+      await befriend(token, u, other)
+      await sendUser(token, other, { t: 'friend', friend: friendView(u) })
+      return meMessage(token, u)
+    }
+    case 'friend-decline':
+      u.requests = u.requests.filter(id => id !== message.client)
+      await putUser(token, u)
+      return meMessage(token, u)
+    case 'friend-remove': {
+      const other = await getUser(token, message.client)
+      u.friends = u.friends.filter(id => id !== message.client)
+      await putUser(token, u)
+      if (other) {
+        other.friends = other.friends.filter(id => id !== u.client)
+        await putUser(token, other)
+        await sendUser(token, other, { t: 'unfriend', client: u.client })
+      }
+      return meMessage(token, u)
+    }
+    case 'invite': {
+      const info = await connection(token, conn)
+      if (!info?.room) return { t: 'error', code: 'not-joined' }
+      const other = await getUser(token, message.to)
+      if (!other || !u.friends.includes(other.client) || !other.friends.includes(u.client)) return { t: 'error', code: 'no-friend' }
+      const ok = await sendUser(token, other, { t: 'invite', from: { client: u.client, name: u.name }, room: info.room, activity: u.activity })
+      if (!ok) await notifyFriends(token, other)
+      return ok ? { t: 'invited', to: other.client } : { t: 'error', code: 'offline' }
+    }
+  }
+  return null
 }
 
 /** Участники и служебная запись комнаты */
@@ -52,13 +245,15 @@ async function load (token, room) {
     ExpressionAttributeValues: { ':r': S(room) }
   })
   const members = []
-  let meta = { leader: null, leaderGoneAt: 0, chat: [] }
+  let meta = { leader: null, leaderGoneAt: 0, chat: [], pausers: [], pauseAll: false }
   for (const item of Items) {
     if (item.id.S === META) {
       meta = {
         leader: item.leader?.S ?? null,
         leaderGoneAt: Number(item.leaderGoneAt?.N ?? 0),
-        chat: JSON.parse(item.chat?.S ?? '[]')
+        chat: JSON.parse(item.chat?.S ?? '[]'),
+        pausers: JSON.parse(item.pausers?.S ?? '[]'),
+        pauseAll: item.pauseAll?.BOOL ?? false
       }
     } else if (item.conn) {
       // строки без conn остались от первой версии протокола, их пропускаем
@@ -77,7 +272,9 @@ function saveMeta (token, room, meta) {
       id: S(META),
       leader: S(meta.leader ?? ''),
       leaderGoneAt: N(meta.leaderGoneAt || 0),
-      chat: S(JSON.stringify(meta.chat.slice(-CHAT_HISTORY)))
+      chat: S(JSON.stringify(meta.chat.slice(-CHAT_HISTORY))),
+      pausers: S(JSON.stringify(meta.pausers ?? [])),
+      pauseAll: { BOOL: !!meta.pauseAll }
     }
   })
 }
@@ -118,6 +315,8 @@ async function broadcast (token, room, members, message, except = null) {
 const roster = (members, meta) => ({
   t: 'members',
   leader: meta.leader,
+  pausers: meta.pausers ?? [],
+  pauseAll: !!meta.pauseAll,
   members: members.map(m => ({ client: m.client, name: m.name }))
 })
 
@@ -191,6 +390,14 @@ async function handler (event, context) {
     const info = await connection(token, conn)
     await forgetConnection(token, conn)
     if (info?.client) {
+      const u = await getUser(token, info.client)
+      if (u && u.conn === conn) {
+        u.conn = ''
+        await putUser(token, u)
+        await notifyFriends(token, u)
+      }
+    }
+    if (info?.client && info.room) {
       const { members } = await load(token, info.room)
       // если клиент уже переподключился, участник ссылается на новое соединение — не трогаем
       if (members.find(m => m.client === info.client)?.conn === conn) {
@@ -210,6 +417,22 @@ async function handler (event, context) {
   }
   if (message?.t === 'ping') return reply({ t: 'pong' })
 
+  // приложение подключилось: профиль, код друга, список друзей и заявок
+  if (message?.t === 'auth') {
+    const client = String(message.client ?? '')
+    if (!CLIENT_RE.test(client)) return reply({ t: 'error', code: 'bad-client' })
+    const u = (await getUser(token, client)) ??
+      { client, code: await createCode(token, client), name: '', conn: '', friends: [], requests: [], share: false, activity: null }
+    u.name = cleanName(message.name)
+    u.conn = conn
+    if (typeof message.share === 'boolean') u.share = message.share
+    u.activity = null
+    const info = await connection(token, conn)
+    await Promise.all([putUser(token, u), bindConnection(token, conn, client, info?.room)])
+    await notifyFriends(token, u)
+    return reply(await meMessage(token, u))
+  }
+
   if (message?.t === 'join') {
     const room = String(message.room ?? '').toUpperCase()
     const client = String(message.client ?? '')
@@ -219,11 +442,17 @@ async function handler (event, context) {
   }
 
   const info = await connection(token, conn)
-  if (!info?.client) return reply({ t: 'error', code: 'not-joined' })
+  if (!info?.client) return reply({ t: 'error', code: 'no-auth' })
   const { room, client } = info
 
+  const friendReply = await handleFriends(token, conn, client, message)
+  if (friendReply) return reply(friendReply)
+
+  if (!room) return reply({ t: 'error', code: 'not-joined' })
+
   if (message.t === 'leave') {
-    await forgetConnection(token, conn)
+    // из комнаты вышли, а приложение по-прежнему в сети для друзей
+    await bindConnection(token, conn, client)
     await leaveRoom(token, room, client)
     return reply({ t: 'left' })
   }
@@ -242,7 +471,11 @@ async function handler (event, context) {
   switch (message.t) {
     case 'state': {
       // управляет только лидер; остальные получают отказ и подстраиваются под него
-      if (!isLeader) return reply({ t: 'error', code: 'not-leader' })
+      // остальным лидер может разрешить только паузу и продолжение
+      const canPause = meta.pauseAll || meta.pausers.includes(client)
+      if (!isLeader && !(canPause && (message.reason === 'play' || message.reason === 'pause'))) {
+        return reply({ t: 'error', code: 'not-leader' })
+      }
       const alive = await broadcast(token, room, members, { ...message, from: client }, client)
       return reply({ t: 'ack', peers: alive.length })
     }
@@ -250,6 +483,17 @@ async function handler (event, context) {
       const leader = members.find(m => m.client === meta.leader)
       if (leader && leader.client !== client) await send(token, leader.conn, JSON.stringify({ t: 'hello', from: client })).catch(() => {})
       return reply({ t: 'ack', peers: members.length })
+    }
+    case 'perm': {
+      if (!isLeader) return reply({ t: 'error', code: 'not-leader' })
+      if (typeof message.all === 'boolean') meta.pauseAll = message.all
+      if (typeof message.client === 'string') {
+        meta.pausers = meta.pausers.filter(id => id !== message.client)
+        if (message.pause) meta.pausers.push(message.client)
+      }
+      await saveMeta(token, room, meta)
+      await broadcast(token, room, members, roster(members, meta), client)
+      return reply(roster(members, meta))
     }
     case 'lead': {
       const target = members.find(m => m.client === message.to)
@@ -264,6 +508,12 @@ async function handler (event, context) {
     case 'name': {
       me.name = cleanName(message.name)
       await db(token, 'PutItem', { TableName: 'rooms', Item: { room: S(room), id: S(client), conn: S(conn), name: S(me.name), at: N(me.at) } })
+      const u = await getUser(token, client)
+      if (u) {
+        u.name = me.name
+        await putUser(token, u)
+        await notifyFriends(token, u)
+      }
       await broadcast(token, room, members, roster(members, meta), client)
       return reply(roster(members, meta))
     }

@@ -481,13 +481,21 @@ function applyRemote (message: StateMessage): void {
   if (message.paused && !v.paused) v.pause()
   else if (!message.paused && v.paused) void v.play().catch(() => sync())
   // «Аня: пауза» вместо глагола: у имени неизвестен род
-  const who = together.leaderName
+  const who = together.members.find(m => m.client === message.from)?.name ?? together.leaderName
   switch (message.reason) {
     case 'play': showNote(`${who}: продолжаем`); break
     case 'pause': showNote(`${who}: пауза`); break
     case 'seek': showNote(`${who}: перемотка на ${formatDuration(message.time)}`); break
     case 'rate': showNote(`${who}: скорость ${message.rate}×`); break
     case 'episode': showNote(`${who}: серия ${message.ordinal}`); break
+  }
+  // паузу поставил участник с правом: сверка лидера, ушедшая раньше, могла снова запустить его плеер.
+  // Лидер подтверждает итог, и все сходятся к нему
+  if (together.isLeader && (message.reason === 'play' || message.reason === 'pause')) {
+    window.setTimeout(() => {
+      const current = snapshot()
+      if (current) together.broadcast(current, 'tick')
+    }, 600)
   }
 }
 
@@ -576,7 +584,7 @@ function cancelCountdown (): void {
 
 function togglePlay (): void {
   const v = videoEl.value
-  if (!v || !canControl()) return
+  if (!v || !canControl('pause')) return
   if (v.paused) void v.play()
   else v.pause()
 }
@@ -641,9 +649,9 @@ function onSurfaceDblclick (): void {
   void toggleFullscreen()
 }
 
-/** Не лидер комнаты только смотрит: его нажатия не применяем, а подсказываем, кто управляет */
-function canControl (): boolean {
-  if (together.isLeader) return true
+/** Не лидер комнаты только смотрит (паузу — если лидер разрешил): нажатия не применяем, а подсказываем, кто управляет */
+function canControl (kind: 'all' | 'pause' = 'all'): boolean {
+  if (together.isLeader || (kind === 'pause' && together.canPause)) return true
   showNote(together.leaderOnline ? `Управляет ${together.leaderName}` : 'Лидер отключился, ждём его')
   return false
 }
@@ -846,9 +854,9 @@ onMounted(async () => {
     snapshot,
     apply: applyRemote
   })
-  // ведущий раз в несколько секунд сообщает время, остальные подтягиваются, если разошлись
   // открыли серию сами, а лидер в комнате другой: спрашиваем, где он, и переходим туда
   if (together.active && !together.isLeader && !pendingRemote) together.requestState()
+  // ведущий раз в несколько секунд сообщает время, остальные подтягиваются, если разошлись
   tickTimer = window.setInterval(() => {
     if (together.active && together.isLeader && !state.paused) share('tick')
   }, TICK_MS)
@@ -862,6 +870,7 @@ onMounted(async () => {
       return
     }
     load(startPosition())
+    together.setActivity({ release: Number(props.id), ordinal: props.ordinal, title: release.value.name.main })
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
     loading.value = false
@@ -883,6 +892,8 @@ onBeforeUnmount(() => {
   window.clearInterval(tickTimer)
   window.clearInterval(countdownTimer)
   detachTogether?.()
+  // следующая серия сама сообщит о себе; ушли из плеера совсем — для друзей больше ничего не смотрим
+  if (router.currentRoute.value.name !== 'watch') together.setActivity(null)
   hls?.destroy()
 })
 </script>

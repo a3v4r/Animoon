@@ -7,6 +7,7 @@
         <together-room />
       </section>
 
+      <div class="side">
       <aside v-if="together.active" class="now">
         <h2 class="now-title">Сейчас смотрят</h2>
         <template v-if="watching">
@@ -24,6 +25,12 @@
           {{ together.isLeader ? 'Откройте серию, и комната перейдёт на неё вместе с вами.' : `Ждём, пока ${together.leaderName} включит серию.` }}
         </p>
       </aside>
+
+      <section class="panel friends-panel" aria-labelledby="friends-title">
+        <h2 id="friends-title" class="now-title">Друзья<span v-if="together.requests.length" class="badge-count">{{ together.requests.length }}</span></h2>
+        <friends-list />
+      </section>
+      </div>
     </div>
   </div>
 </template>
@@ -32,6 +39,7 @@
 import { computed, ref, watch } from 'vue'
 import { mediaUrl } from '@/api/http'
 import type { ReleaseFull } from '@/api/types'
+import FriendsList from '@/components/together/FriendsList.vue'
 import TogetherRoom from '@/components/together/TogetherRoom.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import { useReleasesStore } from '@/stores/releases'
@@ -85,8 +93,32 @@ const watchRoute = computed(() => {
   min-height: 420px;
 }
 
-.now {
-  flex: 0 1 300px;
+.side {
+  flex: 1 1 300px;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.friends-panel {
+  flex: none;
+  max-width: none;
+}
+
+.badge-count {
+  display: inline-block;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 8px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--warm);
+  color: var(--warm-ink);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  vertical-align: middle;
 }
 
 .now-title {
@@ -150,6 +182,11 @@ const watchRoute = computed(() => {
   .panel {
     flex-basis: 100%;
     padding: 16px;
+  }
+
+  .side {
+    flex-basis: 100%;
+    max-width: none;
   }
 }
 </style>
