@@ -35,7 +35,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { useUpdaterStore } from '@/stores/updater'
+import { DOWNLOAD_ATTEMPTS, useUpdaterStore } from '@/stores/updater'
 
 defineProps<{ hidePlaque?: boolean }>()
 
@@ -65,12 +65,26 @@ const title = computed(() => {
 const sub = computed(() => {
   if (updater.installError) return `Не удалось обновиться: ${updater.installError}.`
   switch (updater.status) {
-    case 'downloading': return updater.progress != null ? `${Math.round(updater.progress * 100)}%` : 'Подождите…'
+    case 'downloading': return downloadText()
     case 'ready': return 'Установится, когда вы выйдете из плеера; приложение перезапустится.'
     case 'installing': return 'Приложение сейчас перезапустится.'
     default: return 'Приложение перезапустится после установки.'
   }
 })
+
+function mb (bytes: number): string {
+  return (bytes / 1024 / 1024).toFixed(1).replace('.', ',')
+}
+
+/** Пока GitHub не начал отдавать файл, процентов нет: показываем, что ждём соединения */
+function downloadText (): string {
+  if (updater.total && updater.progress != null) {
+    return `${Math.round(updater.progress * 100)}% · ${mb(updater.received)} из ${mb(updater.total)} МБ`
+  }
+  if (updater.received) return `${mb(updater.received)} МБ`
+  if (updater.attempt > 1) return `GitHub не ответил, пробую ещё раз (${updater.attempt} из ${DOWNLOAD_ATTEMPTS})…`
+  return 'Соединение с GitHub…'
+}
 
 const announcement = computed(() => {
   if (!updater.showBanner) return ''

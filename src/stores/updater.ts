@@ -10,16 +10,35 @@ import { isTauri } from '@/utils/window'
 const FIRST_CHECK_MS = 10_000
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000
 const RETRY_MS = 30 * 60 * 1000
+// Соединение с release-assets.githubusercontent.com иногда виснет без ошибки: ждём событий не дольше этого
+const STALL_MS = 20_000
+export const DOWNLOAD_ATTEMPTS = 3
+// Зависшую попытку отменить нельзя, этот таймаут хотя бы завершит её в фоне
+const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000
+// latest.json весит пару килобайт, без таймаута зависшая проверка крутится бесконечно
+const CHECK_TIMEOUT_MS = 30_000
 
 export type UpdaterStatus =
   'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'installing' | 'error' | 'unsupported'
 
+class StalledError extends Error {}
+
+function message (e: unknown): string {
+  return e instanceof Error ? e.message : String(e)
+}
+
+function isNetworkError (e: unknown): boolean {
+  return e instanceof StalledError ||
+    /error sending request|dns|timed out|timeout|connect|network/.test(message(e).toLowerCase())
+}
+
 function describe (e: unknown): string {
-  const raw = e instanceof Error ? e.message : String(e)
+  const raw = message(e)
   console.warn('[updater]', raw)
   const text = raw.toLowerCase()
+  if (e instanceof StalledError) return 'GitHub не отвечает'
   if (text.includes('valid release json')) return 'сервер обновлений не ответил'
-  if (/error sending request|dns|timed out|timeout|connect|network/.test(text)) return 'нет соединения с GitHub'
+  if (isNetworkError(e)) return 'нет соединения с GitHub'
   if (text.includes('signature')) return 'подпись обновления не прошла проверку'
   return 'ошибка обновления'
 }
@@ -34,6 +53,7 @@ export const useUpdaterStore = defineStore('updater', () => {
   const installError = ref('')
   const received = ref(0)
   const total = ref<number | null>(null)
+  const attempt = ref(0)
   const dismissed = ref('')
   let timer: number | undefined
 
@@ -50,7 +70,7 @@ export const useUpdaterStore = defineStore('updater', () => {
     if (previous !== 'available') status.value = 'checking'
     checkError.value = ''
     try {
-      const found = await check()
+      const found = await check({ timeout: CHECK_TIMEOUT_MS })
       // Пока шла проверка, могли начать установку: новый результат не нужен
       if (busy.value) {
         if (found && found !== update.value) void found.close().catch(() => {})
@@ -67,6 +87,36 @@ export const useUpdaterStore = defineStore('updater', () => {
     }
   }
 
+  /** Брошенная попытка может докачаться позже, её события и результат не учитываем */
+  function downloadOnce (found: Update): Promise<void> {
+    received.value = 0
+    total.value = null
+    return new Promise((resolve, reject) => {
+      let settled = false
+      let stallTimer: number | undefined
+      const settle = (finish: () => void): void => {
+        if (settled) return
+        settled = true
+        window.clearTimeout(stallTimer)
+        finish()
+      }
+      const arm = (): void => {
+        window.clearTimeout(stallTimer)
+        stallTimer = window.setTimeout(() => settle(() => reject(new StalledError('download stalled'))), STALL_MS)
+      }
+      arm()
+      found.download(event => {
+        if (settled) return
+        arm()
+        if (event.event === 'Started') total.value = event.data.contentLength ?? null
+        else if (event.event === 'Progress') received.value += event.data.chunkLength
+      }, { timeout: DOWNLOAD_TIMEOUT_MS }).then(
+        () => settle(resolve),
+        (e: unknown) => settle(() => reject(e))
+      )
+    })
+  }
+
   async function install (): Promise<void> {
     const found = update.value
     if (!found || status.value !== 'available') return
@@ -75,10 +125,18 @@ export const useUpdaterStore = defineStore('updater', () => {
     total.value = null
     installError.value = ''
     try {
-      await found.download(event => {
-        if (event.event === 'Started') total.value = event.data.contentLength ?? null
-        else if (event.event === 'Progress') received.value += event.data.chunkLength
-      })
+      for (attempt.value = 1; ; attempt.value++) {
+        try {
+          await downloadOnce(found)
+          break
+        } catch (e) {
+          if (attempt.value >= DOWNLOAD_ATTEMPTS || !isNetworkError(e)) throw e
+          console.warn('[updater] попытка', attempt.value, message(e))
+          received.value = 0
+          total.value = null
+          await new Promise(resolve => window.setTimeout(resolve, 2000))
+        }
+      }
       status.value = 'ready'
       if (!inPlayer.value) await finish()
     } catch (e) {
@@ -125,7 +183,7 @@ export const useUpdaterStore = defineStore('updater', () => {
   }
 
   return {
-    supported, status, version, checkError, installError, progress, busy, showBanner, inPlayer,
+    supported, status, version, checkError, installError, received, total, attempt, progress, busy, showBanner, inPlayer,
     checkNow, install, finish, dismiss, start
   }
 })
