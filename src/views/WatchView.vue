@@ -16,10 +16,11 @@
       @ended="onEnded"
       @loadedmetadata="sync"
       @pause="onPause"
-      @play="sync"
+      @play="onPlay"
       @playing="buffering = false"
       @progress="sync"
-      @ratechange="sync"
+      @ratechange="onRateChange"
+      @seeked="onSeeked"
       @timeupdate="onTimeUpdate"
       @volumechange="onVolumeChange"
       @waiting="buffering = true"
@@ -42,8 +43,27 @@
         </span>
       </div>
       <div class="drag" v-bind="dragAttrs" />
+      <v-menu v-if="together.enabled" v-model="togetherMenu" location="bottom end" :close-on-content-click="false" offset="8">
+        <template #activator="{ props: menuProps }">
+          <button
+            v-bind="menuProps"
+            class="ui-btn glass-btn together-btn"
+            :class="{ 'together-btn--on': together.active }"
+            title="Смотреть вместе"
+            :aria-label="together.active ? `Смотреть вместе, зрителей: ${together.peers}` : 'Смотреть вместе'"
+          >
+            <v-icon :icon="together.active ? 'mdi-account-multiple' : 'mdi-account-multiple-outline'" size="20" />
+            <span v-if="together.active" class="together-count">{{ together.peers }}</span>
+          </button>
+        </template>
+        <together-panel />
+      </v-menu>
       <window-controls v-if="!player.fullscreen" />
     </header>
+
+    <transition name="fade">
+      <div v-if="remoteNote" class="remote-note" role="status">{{ remoteNote }}</div>
+    </transition>
 
     <div v-if="touch && !loading && !error" class="touch-row chrome">
       <button class="ui-btn touch-btn" aria-label="Назад на 10 секунд" @click="seek(state.time - 10)">
@@ -199,11 +219,13 @@ import { mediaUrl } from '@/api/http'
 import type { Episode, ReleaseFull } from '@/api/types'
 import EpisodeList from '@/components/player/EpisodeList.vue'
 import SeekBar, { type SeekMark } from '@/components/player/SeekBar.vue'
+import TogetherPanel from '@/components/player/TogetherPanel.vue'
 import WindowControls from '@/components/shell/WindowControls.vue'
 import { type Quality, usePlayerStore } from '@/stores/player'
 import { useProgressStore } from '@/stores/progress'
 import { useReleasesStore } from '@/stores/releases'
 import { useSettingsStore } from '@/stores/settings'
+import { type PlayState, type StateMessage, type SyncReason, useWatchTogetherStore } from '@/stores/watchTogether'
 import { sortEpisodes } from '@/utils/episodes'
 import { formatDuration } from '@/utils/time'
 import { windowControls } from '@/utils/window'
@@ -240,7 +262,8 @@ const episodeList = ref<{ containsFocus: () => boolean } | null>(null)
 const rateMenu = ref(false)
 const qualityMenu = ref(false)
 const chromeHover = ref(false)
-const holdUi = computed(() => chromeHover.value || rateMenu.value || qualityMenu.value || listOpen.value)
+const togetherMenu = ref(false)
+const holdUi = computed(() => chromeHover.value || rateMenu.value || qualityMenu.value || listOpen.value || togetherMenu.value)
 
 // после автопропуска кнопка остаётся, если вернулись назад в опенинг
 const autoSkipped = ref(false)
@@ -343,10 +366,7 @@ function load (startAt: number): void {
   video.muted = player.muted
   if (Hls.isSupported()) {
     hls = new Hls({ maxBufferLength: 60, startPosition: startAt })
-    hls.on(Hls.Events.MANIFEST_PARSED, () => {
-      loading.value = false
-      void video.play().catch(() => sync())
-    })
+    hls.on(Hls.Events.MANIFEST_PARSED, () => onReady(video))
     hls.on(Hls.Events.ERROR, (_event, data) => {
       if (!data.fatal) return
       if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls?.startLoad()
@@ -361,12 +381,102 @@ function load (startAt: number): void {
   } else {
     video.src = url
     video.currentTime = startAt
-    loading.value = false
-    void video.play().catch(() => sync())
+    onReady(video)
   }
 }
 
+function onReady (video: HTMLVideoElement): void {
+  loading.value = false
+  // открыли серию вслед за собеседником: пауза и время как у него, без своего автостарта
+  const remote = pendingRemote
+  pendingRemote = null
+  if (remote) applyRemote(remote)
+  else void video.play().catch(() => sync())
+}
+
+// «Смотреть вместе»: свои действия рассылаем, чужие применяем; эхо от применённых не отправляем
+const together = useWatchTogetherStore()
+const remoteNote = ref('')
+const TICK_MS = 5000
+// при сверке терпим больше, чем при явном действии, иначе плеер дёргается от сетевой задержки
+const DRIFT_TICK = 1.5
+const DRIFT_ACTION = 0.5
+let pendingRemote: StateMessage | null = together.takePending(Number(props.id), props.ordinal)
+let remoteUntil = 0
+let remoteSeek: number | null = null
+let announced = pendingRemote != null
+let noteTimer: number | undefined
+let tickTimer: number | undefined
+
+function snapshot (): PlayState | null {
+  const v = videoEl.value
+  if (!v || loading.value || !episode.value) return null
+  return { release: Number(props.id), ordinal: props.ordinal, time: v.currentTime, paused: v.paused, rate: v.playbackRate }
+}
+
+function share (reason: SyncReason): void {
+  if (!together.active || Date.now() < remoteUntil) return
+  const current = snapshot()
+  if (!current) return
+  // первое действие в серии сообщает о самой серии: собеседники переключатся на неё
+  together.broadcast(current, announced ? reason : 'episode')
+  announced = true
+}
+
+function showNote (text: string): void {
+  remoteNote.value = text
+  window.clearTimeout(noteTimer)
+  noteTimer = window.setTimeout(() => { remoteNote.value = '' }, 2500)
+}
+
+function applyRemote (message: StateMessage): void {
+  const v = videoEl.value
+  if (!v || loading.value) {
+    pendingRemote = message
+    return
+  }
+  announced = true
+  remoteUntil = Date.now() + 800
+  if (v.playbackRate !== message.rate) v.playbackRate = message.rate
+  const delay = message.paused ? 0 : Math.min(1.5, Math.max(0, (Date.now() - message.sentAt) / 1000)) * message.rate
+  const target = message.time + delay
+  if (Math.abs(v.currentTime - target) > (message.reason === 'tick' ? DRIFT_TICK : DRIFT_ACTION)) {
+    remoteSeek = target
+    seek(target)
+  }
+  if (message.paused && !v.paused) v.pause()
+  else if (!message.paused && v.paused) void v.play().catch(() => sync())
+  switch (message.reason) {
+    case 'play': showNote('Собеседник продолжил просмотр'); break
+    case 'pause': showNote('Собеседник поставил паузу'); break
+    case 'seek': showNote(`Собеседник перемотал на ${formatDuration(message.time)}`); break
+    case 'rate': showNote(`Собеседник включил скорость ${message.rate}×`); break
+    case 'episode': showNote(`Собеседник включил серию ${message.ordinal}`); break
+  }
+}
+
+function onPlay (): void {
+  sync()
+  share('play')
+}
+
+function onRateChange (): void {
+  sync()
+  share('rate')
+}
+
+function onSeeked (): void {
+  const v = videoEl.value
+  // перемотка по команде собеседника может закончиться позже окна remoteUntil
+  if (v && remoteSeek != null && Math.abs(v.currentTime - remoteSeek) < 1) {
+    remoteSeek = null
+    return
+  }
+  share('seek')
+}
+
 function startPosition (): number {
+  if (pendingRemote) return pendingRemote.time
   const e = episode.value
   if (!e || !settings.resume) return 0
   const saved = progress.get(e.id)
@@ -397,6 +507,7 @@ function onTimeUpdate (): void {
 
 function onPause (): void {
   sync()
+  share('pause')
   // пауза во время подгрузки: вместо спиннера нужна большая кнопка
   buffering.value = false
   saveProgress()
@@ -675,10 +786,21 @@ watch(activeQuality, (value, old) => {
   if (old && value !== old) load(videoEl.value?.currentTime ?? 0)
 })
 
+let detachTogether: (() => void) | undefined
+
 onMounted(async () => {
   window.addEventListener('keydown', onAnyKey, true)
   window.addEventListener('keydown', onKey)
   wake()
+  detachTogether = together.attach({
+    current: () => ({ release: Number(props.id), ordinal: props.ordinal }),
+    snapshot,
+    apply: applyRemote
+  })
+  // ведущий раз в несколько секунд сообщает время, остальные подтягиваются, если разошлись
+  tickTimer = window.setInterval(() => {
+    if (together.active && together.leader && !state.paused) share('tick')
+  }, TICK_MS)
   try {
     release.value = await releases.load(props.id)
     // в карточке из кэша может не быть новой серии, например при переходе из уведомления
@@ -706,7 +828,10 @@ onBeforeUnmount(() => {
   window.clearTimeout(skipTimer)
   window.clearTimeout(clickTimer)
   window.clearTimeout(tapSeekTimer)
+  window.clearTimeout(noteTimer)
+  window.clearInterval(tickTimer)
   window.clearInterval(countdownTimer)
+  detachTogether?.()
   hls?.destroy()
 })
 </script>
@@ -783,6 +908,51 @@ onBeforeUnmount(() => {
 
 .glass-btn:hover {
   background: rgba(40, 44, 54, 0.85);
+}
+
+.together-btn {
+  width: auto;
+  min-width: 36px;
+  display: flex;
+  gap: 4px;
+  padding: 0 8px;
+  margin-right: 8px;
+}
+
+.together-btn--on {
+  border-color: rgba(92, 225, 230, 0.55);
+  color: var(--accent);
+}
+
+.together-count {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.remote-note {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--bar-height) + 12px);
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(14, 16, 22, 0.78);
+  backdrop-filter: blur(16px);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.25s;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
 }
 
 .titles {
