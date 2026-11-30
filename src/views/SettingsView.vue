@@ -140,7 +140,7 @@ import { mediaUrl, mirror } from '@/api/http'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 import { useAccountStore } from '@/stores/account'
-import { type Quality, usePlayerStore } from '@/stores/player'
+import { type QualityMode, usePlayerStore } from '@/stores/player'
 import { useProgressStore } from '@/stores/progress'
 import { effectiveScale } from '@/composables/useUiScale'
 import { type UiScale, useSettingsStore } from '@/stores/settings'
@@ -181,7 +181,8 @@ const updateText = computed(() => {
   }
 })
 
-const qualities: { title: string, value: Quality }[] = [
+const qualities: { title: string, value: QualityMode }[] = [
+  { title: 'Авто', value: 'auto' },
   { title: '1080p', value: '1080' },
   { title: '720p', value: '720' },
   { title: '480p', value: '480' }

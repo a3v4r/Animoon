@@ -38,8 +38,17 @@
           <span class="label">Комната</span>
           <span class="code allow-select">{{ together.room }}</span>
         </div>
-        <button class="ui-btn icon-btn" :title="copied ? 'Скопировано' : 'Скопировать код'" aria-label="Скопировать код" @click="copy">
-          <v-icon :icon="copied ? 'mdi-check' : 'mdi-content-copy'" size="18" />
+        <button class="ui-btn icon-btn" :title="copied === 'code' ? 'Скопировано' : 'Скопировать код'" aria-label="Скопировать код" @click="copy('code')">
+          <v-icon :icon="copied === 'code' ? 'mdi-check' : 'mdi-content-copy'" size="18" />
+        </button>
+        <button
+          v-if="together.inviteLink"
+          class="ui-btn icon-btn"
+          :title="copied === 'link' ? 'Ссылка скопирована' : 'Скопировать ссылку-приглашение'"
+          aria-label="Скопировать ссылку-приглашение"
+          @click="copy('link')"
+        >
+          <v-icon :icon="copied === 'link' ? 'mdi-check' : 'mdi-link-variant'" size="18" />
         </button>
         <button class="ui-btn icon-btn" title="Выйти из комнаты" aria-label="Выйти из комнаты" @click="together.leave()">
           <v-icon icon="mdi-logout" size="18" />
@@ -142,7 +151,7 @@ defineProps<{ compact?: boolean }>()
 const together = useWatchTogetherStore()
 const code = ref('')
 const draft = ref('')
-const copied = ref(false)
+const copied = ref<'code' | 'link' | null>(null)
 const nameInput = ref(together.name)
 const listEl = ref<HTMLElement | null>(null)
 const showFriends = ref(false)
@@ -174,12 +183,13 @@ function sendChat (): void {
   draft.value = ''
 }
 
-async function copy (): Promise<void> {
-  if (!together.room) return
+async function copy (what: 'code' | 'link'): Promise<void> {
+  const text = what === 'code' ? together.room : together.inviteLink
+  if (!text) return
   try {
-    await navigator.clipboard.writeText(together.room)
-    copied.value = true
-    window.setTimeout(() => { copied.value = false }, 1500)
+    await navigator.clipboard.writeText(text)
+    copied.value = what
+    window.setTimeout(() => { copied.value = null }, 1500)
   } catch {
   }
 }

@@ -9,7 +9,7 @@
       ref="videoEl"
       class="video"
       disablepictureinpicture
-      @canplay="buffering = false"
+      @canplay="buffering = false; auto.stallEnded()"
       @click="onSurfaceClick"
       @dblclick="onSurfaceDblclick"
       @durationchange="sync"
@@ -17,13 +17,14 @@
       @loadedmetadata="sync"
       @pause="onPause"
       @play="onPlay"
-      @playing="buffering = false"
+      @playing="buffering = false; auto.stallEnded()"
       @progress="sync"
       @ratechange="onRateChange"
       @seeked="onSeeked"
+      @seeking="auto.seeked()"
       @timeupdate="onTimeUpdate"
       @volumechange="onVolumeChange"
-      @waiting="buffering = true"
+      @waiting="onWaiting"
     />
     <div class="shade" />
 
@@ -215,12 +216,13 @@
 
         <v-menu v-model="qualityMenu" location="top end" :close-on-content-click="true" offset="8">
           <template #activator="{ props: menuProps }">
-            <button v-bind="menuProps" class="ui-btn text-ctl" title="Качество" :aria-label="`Качество ${activeQuality}p`">
-              <v-icon icon="mdi-quality-high" size="20" /> {{ activeQuality }}p
+            <button v-bind="menuProps" class="ui-btn text-ctl" title="Качество" :aria-label="`Качество ${isAuto ? 'авто, ' : ''}${activeQuality}p`">
+              <v-icon icon="mdi-quality-high" size="20" /> {{ activeQuality }}p<span v-if="isAuto" class="auto-tag">A</span>
             </button>
           </template>
           <v-list class="glass-menu" density="compact">
-            <v-list-item v-for="q in qualities" :key="q" :active="q === activeQuality" :title="`${q}p`" @click="player.quality = q" />
+            <v-list-item :active="isAuto" :title="isAuto ? `Авто · ${activeQuality}p` : 'Авто'" @click="player.quality = 'auto'" />
+            <v-list-item v-for="q in qualities" :key="q" :active="!isAuto && q === activeQuality" :title="`${q}p`" @click="player.quality = q" />
           </v-list>
         </v-menu>
 
@@ -265,6 +267,7 @@ import EpisodeList from '@/components/player/EpisodeList.vue'
 import SeekBar, { type SeekMark } from '@/components/player/SeekBar.vue'
 import WindowControls from '@/components/shell/WindowControls.vue'
 import TogetherRoom from '@/components/together/TogetherRoom.vue'
+import { useAutoQuality } from '@/composables/useAutoQuality'
 import { type Quality, usePlayerStore } from '@/stores/player'
 import { useProgressStore } from '@/stores/progress'
 import { useReleasesStore } from '@/stores/releases'
@@ -323,6 +326,8 @@ let skipTimer: number | undefined
 let countdownTimer: number | undefined
 let clickTimer: number | undefined
 let lastSaved = 0
+/** качество, с которым загружен текущий поток */
+let loadedQuality: Quality | null = null
 
 const episodes = computed(() => sortEpisodes(release.value?.episodes ?? []))
 const index = computed(() => episodes.value.findIndex(e => String(e.ordinal) === props.ordinal))
@@ -340,7 +345,12 @@ const sources = computed<Partial<Record<Quality, string>>>(() => {
   return list
 })
 const qualities = computed(() => (Object.keys(sources.value) as Quality[]).sort((a, b) => Number(b) - Number(a)))
-const activeQuality = computed<Quality>(() => (sources.value[player.quality] ? player.quality : qualities.value[0] ?? player.quality))
+const auto = useAutoQuality()
+const isAuto = computed(() => player.quality === 'auto')
+const activeQuality = computed<Quality>(() => {
+  const wanted = player.quality === 'auto' ? auto.level.value : player.quality
+  return wanted && sources.value[wanted] ? wanted : qualities.value[0] ?? '1080'
+})
 
 function range (r: { start: number | null, stop: number | null } | undefined) {
   return r?.start != null && r.stop != null && r.stop > r.start ? { start: r.start, stop: r.stop } : null
@@ -395,6 +405,7 @@ function sync (): void {
 function load (startAt: number): void {
   const video = videoEl.value
   const url = sources.value[activeQuality.value]
+  loadedQuality = activeQuality.value
   if (!video) return
   if (!url) {
     error.value = 'У этой серии нет видео.'
@@ -411,6 +422,10 @@ function load (startAt: number): void {
   if (Hls.isSupported()) {
     hls = new Hls({ maxBufferLength: 60, startPosition: startAt })
     hls.on(Hls.Events.MANIFEST_PARSED, () => onReady(video))
+    hls.on(Hls.Events.FRAG_LOADED, (_event, data) => {
+      const stats = data.frag.stats
+      if (data.frag.type === 'main') auto.fragmentLoaded(stats.loaded, data.frag.duration, stats.loading.end - stats.loading.start)
+    })
     hls.on(Hls.Events.ERROR, (_event, data) => {
       if (!data.fatal) return
       if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls?.startLoad()
@@ -930,11 +945,30 @@ function onKey (event: KeyboardEvent): void {
   }
 }
 
-watch(activeQuality, (value, old) => {
-  if (old && value !== old) load(videoEl.value?.currentTime ?? 0)
+function onWaiting (): void {
+  buffering.value = true
+  if (isAuto.value && !loading.value && !state.paused) auto.stallStarted()
+}
+
+/** Сколько секунд уже загружено вперёд от текущей позиции */
+function bufferAhead (v: HTMLVideoElement): number {
+  for (let i = 0; i < v.buffered.length; i++) {
+    if (v.buffered.start(i) <= v.currentTime + 0.5 && v.currentTime < v.buffered.end(i)) return v.buffered.end(i) - v.currentTime
+  }
+  return 0
+}
+
+// при переходе на «Авто» стартуем с качества по оценке скорости
+watch(isAuto, value => {
+  if (value) auto.start(qualities.value)
+})
+
+watch(activeQuality, value => {
+  if (loadedQuality && value !== loadedQuality) load(videoEl.value?.currentTime ?? 0)
 })
 
 let detachTogether: (() => void) | undefined
+let autoTimer: number | undefined
 
 onMounted(async () => {
   window.addEventListener('keydown', onAnyKey, true)
@@ -960,7 +994,12 @@ onMounted(async () => {
       loading.value = false
       return
     }
+    if (isAuto.value) auto.start(qualities.value)
     load(startPosition())
+    autoTimer = window.setInterval(() => {
+      const v = videoEl.value
+      if (isAuto.value && v && !loading.value) auto.check(bufferAhead(v), !v.paused)
+    }, 3000)
     together.setActivity({ release: Number(props.id), ordinal: props.ordinal, title: release.value.name.main })
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
@@ -987,6 +1026,8 @@ onBeforeUnmount(() => {
   together.setBuffering(false)
   window.clearInterval(tickTimer)
   window.clearInterval(countdownTimer)
+  window.clearInterval(autoTimer)
+  auto.dispose()
   detachTogether?.()
   // следующая серия сама сообщит о себе; ушли из плеера совсем — для друзей больше ничего не смотрим
   if (router.currentRoute.value.name !== 'watch') together.setActivity(null)
@@ -1544,6 +1585,16 @@ kbd {
 
 .text-ctl .v-icon {
   color: var(--text-2);
+}
+
+.auto-tag {
+  margin-left: -4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10px;
+  line-height: 16px;
 }
 
 .ctl:focus-visible,

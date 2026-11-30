@@ -12,6 +12,9 @@ import { useAccountStore } from '@/stores/account'
 export const WATCH_SERVER: string = import.meta.env.VITE_WATCH_SERVER ??
   'wss://d5dabu1673ocj6lvqlks.yl4tuxdu.apigw.yandexcloud.net/ws'
 
+/** Страница-приглашение на том же шлюзе: https://…/join/КОД открывает animoon://join/КОД */
+const INVITE_BASE = WATCH_SERVER.replace(/^ws/, 'http').replace(/\/ws$/, '/join/')
+
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const RETRY_DELAYS = [1000, 2000, 5000, 10000, 30000]
 // шлюз закрывает соединение после 10 минут тишины
@@ -111,6 +114,12 @@ function clientId (): string {
 
 export function normalizeRoom (code: string): string {
   return code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
+}
+
+/** Код комнаты из ссылки animoon://join/КОД или https://…/join/КОД */
+export function roomFromLink (url: string): string | null {
+  const match = /^(?:animoon:\/\/|https?:\/\/[^/]+\/)join\/([A-Za-z0-9]{6})\/?(?:[?#].*)?$/.exec(url.trim())
+  return match ? normalizeRoom(match[1]!) : null
 }
 
 /** Код друга пишем как XXXX-XXXX, хранится без дефиса */
@@ -521,6 +530,18 @@ export const useWatchTogetherStore = defineStore('watchTogether', () => {
     if (router.currentRoute.value.name !== 'watch') void router.push({ name: 'together' })
   }
 
+  /** Ссылка-приглашение в текущую комнату */
+  const inviteLink = computed(() => (room.value && INVITE_BASE.startsWith('https://') ? INVITE_BASE + room.value : ''))
+
+  /** Открыли ссылку-приглашение: заходим в комнату и показываем её */
+  function openLink (url: string): boolean {
+    const code = roomFromLink(url)
+    if (!code || !enabled) return false
+    if (room.value !== code) enter(code)
+    if (router.currentRoute.value.name !== 'watch') void router.push({ name: 'together' })
+    return true
+  }
+
   function declineInvite (): void {
     invite.value = null
   }
@@ -577,6 +598,7 @@ export const useWatchTogetherStore = defineStore('watchTogether', () => {
     myCode, friends, onlineFriends, requests, share, invite, friendNotice, invited, buffering, waitingFor, reactions,
     setBuffering, react,
     start, create, join, leave, broadcast, sendChat, transferLead, setPausePermission, setPauseAll, rename, markRead, requestState, attach, takePending,
+    inviteLink, openLink,
     addFriend, acceptFriend, declineFriend, removeFriend, inviteFriend, acceptInvite, declineInvite, setShare, setActivity
   }
 })

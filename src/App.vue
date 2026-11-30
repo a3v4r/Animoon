@@ -32,6 +32,7 @@ import { useNotificationsStore } from '@/stores/notifications'
 import { useProgressStore } from '@/stores/progress'
 import { useUpdaterStore } from '@/stores/updater'
 import { useWatchTogetherStore } from '@/stores/watchTogether'
+import { listenDeepLinks } from '@/utils/deepLink'
 
 const route = useRoute()
 const router = useRouter()
@@ -80,6 +81,7 @@ const together = useWatchTogetherStore()
 onMounted(async () => {
   updater.start()
   together.start()
+  void listenDeepLinks(url => together.openLink(url))
   await account.init()
   notifications.start()
   await progress.sync()
