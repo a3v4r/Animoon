@@ -77,6 +77,7 @@
               height="44"
               :prepend-icon="allWatched ? 'mdi-replay' : 'mdi-play'"
               :to="{ name: 'watch', params: { id: release.id, ordinal: playEpisode.ordinal } }"
+              data-tv-autofocus
             >
               {{ playLabel }}
             </v-btn>

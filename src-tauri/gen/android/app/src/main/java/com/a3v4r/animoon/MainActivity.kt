@@ -26,6 +26,9 @@ class MainActivity : TauriActivity() {
     super.onWebViewCreate(webView)
     // мост для src/utils/window.ts: Fullscreen API в WebView не работает, а нижний отступ он не видит
     webView.addJavascriptInterface(Bridge(webView), "AnimoonAndroid")
+    // на ТВ фокус сразу у WebView: иначе первое нажатие пульта уходит Android на поиск фокуса,
+    // и WebView сам ставит его в первое поле (поиск) мимо utils/tv.ts
+    webView.post { webView.requestFocus() }
   }
 
   inner class Bridge(private val webView: WebView) {

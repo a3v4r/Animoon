@@ -63,12 +63,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { mediaUrl } from '@/api/http'
 import { searchReleases } from '@/api/releases'
 import type { Release } from '@/api/types'
 import { matchSections } from '@/router/sections'
+import { isTv } from '@/utils/tv'
 
 const router = useRouter()
 const route = useRoute()
@@ -132,6 +133,11 @@ function openFirst (): void {
   const section = sections.value[0]
   const first = results.value[0]
   if (!section && !first) return
+  // на ТВ «Готово» на экранной клавиатуре — это Enter: даём выбрать из списка пультом, а не открываем первое
+  if (isTv && open.value) {
+    void nextTick(() => document.querySelector<HTMLElement>('.results .v-list-item')?.focus())
+    return
+  }
   open.value = false
   void router.push(section ? { name: section.name } : { name: 'release', params: { id: first!.id } })
 }

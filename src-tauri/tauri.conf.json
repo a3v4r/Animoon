@@ -30,7 +30,7 @@
         "style-src": "'self' 'unsafe-inline'",
         "img-src": "'self' https://anilibria.top https://aniliberty.top https://api.anilibria.app",
         "font-src": "'self' data:",
-        "connect-src": "'self' ipc: http://ipc.localhost https://*.libria.fun wss://*.apigw.yandexcloud.net",
+        "connect-src": "'self' ipc: http://ipc.localhost blob: https://*.libria.fun wss://*.apigw.yandexcloud.net",
         "media-src": "'self' blob: https://*.libria.fun",
         "worker-src": "blob:",
         "object-src": "'none'",

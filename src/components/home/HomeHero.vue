@@ -34,7 +34,7 @@
       <p v-else-if="item.release.description" class="description clamp-2">{{ item.release.description }}</p>
 
       <div class="actions">
-        <v-btn class="action" color="secondary" height="44" prepend-icon="mdi-play" :loading="waitingFull" :to="watchTarget">
+        <v-btn class="action" color="secondary" height="44" prepend-icon="mdi-play" :loading="waitingFull" :to="watchTarget" data-tv-autofocus>
           {{ playLabel }}
         </v-btn>
         <v-btn

@@ -133,9 +133,25 @@ function pick (from: DOMRect, items: HTMLElement[], dir: Direction): HTMLElement
   return best
 }
 
+// прокрутка сразу, без анимации: пока страница едет, координаты устаревают и следующее нажатие уходит не туда,
+// а на слабых приставках плавная прокрутка ещё и дёргается
 function focusEl (el: HTMLElement): void {
   el.focus({ preventScroll: true })
-  visual(el).scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+  visual(el).scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
+
+/** Последний элемент контента под фокусом: из бокового меню вправо возвращаемся к нему */
+let lastMain: HTMLElement | null = null
+
+/** Боковое меню: влево из контента — на текущий раздел (или ближайший по высоте пункт) */
+function focusRail (from: DOMRect): boolean {
+  const items = [...document.querySelectorAll<HTMLElement>('.rail a[href], .rail button')].filter(el => isVisible(el))
+  if (!items.length) return false
+  const active = items.find(el => el.classList.contains('rail-item--active'))
+  const y = center(from).y
+  const nearest = items.reduce((best, el) => (Math.abs(center(rectOf(el)).y - y) < Math.abs(center(rectOf(best)).y - y) ? el : best))
+  focusEl(active ?? nearest)
+  return true
 }
 
 /** Куда ставить фокус, если его нет: ближе всего к запомненной точке или первый видимый в контенте */
@@ -202,7 +218,7 @@ function scrollAround (from: Element | null, dir: Direction): void {
   if (!target) return
   const step = (vertical ? target.clientHeight : target.clientWidth) * 0.4
   const sign = dir === 'down' || dir === 'right' ? 1 : -1
-  target.scrollBy({ [vertical ? 'top' : 'left']: step * sign, behavior: 'smooth' })
+  target.scrollBy({ [vertical ? 'top' : 'left']: step * sign })
 }
 
 function move (dir: Direction): void {
@@ -213,9 +229,23 @@ function move (dir: Direction): void {
     if (!focusInitial(scope)) scrollAround(null, dir)
     return
   }
+  // из бокового меню вправо — туда, где были в контенте
+  if (!overlay && dir === 'right' && active.closest('.rail')) {
+    if (lastMain?.isConnected && isVisible(lastMain)) focusEl(lastMain)
+    else focusInitial()
+    return
+  }
   const items = focusables(scope).filter(el => el !== active && !el.contains(active) && !active.contains(el))
+  // вверх-вниз: боковое меню — отдельная колонка, в неё и из неё только влево-вправо
+  if (!overlay && (dir === 'up' || dir === 'down')) {
+    const inRail = !!active.closest('.rail')
+    for (let i = items.length - 1; i >= 0; i--) if (!!items[i]!.closest('.rail') !== inRail) items.splice(i, 1)
+  }
   const next = pick(rectOf(active), items, dir)
+  // в боковое меню входим всегда на текущий раздел, а не на пункт, случайно оказавшийся на той же высоте
+  if (next && !overlay && next.closest('.rail') && active.closest('.main') && focusRail(rectOf(active))) return
   if (next) focusEl(next)
+  else if (!overlay && dir === 'left' && active.closest('.main') && focusRail(rectOf(active))) return
   else scrollAround(active, dir)
 }
 
@@ -290,6 +320,10 @@ export async function startTv (appRouter: Router): Promise<void> {
   router = appRouter
   document.documentElement.classList.add('tv')
   window.addEventListener('keydown', onKeydown, true)
+  document.addEventListener('focusin', event => {
+    const target = event.target
+    if (target instanceof HTMLElement && target.closest('.main')) lastMain = target
+  })
 
   currentPath = appRouter.currentRoute.value.fullPath
   appRouter.beforeEach((_to, from) => {
@@ -301,6 +335,7 @@ export async function startTv (appRouter: Router): Promise<void> {
   })
   appRouter.afterEach(to => {
     currentPath = to.fullPath
+    lastMain = null
     // в плеере без фокуса: стрелки перематывают, ↑/↓ открывают панель (WatchView.onTvKey)
     if (to.name === 'watch') return
     autoFocus()

@@ -147,6 +147,10 @@
         <span>неофициальный клиент AniLiberty, не связан с командой проекта</span>
         <span>·</span>
         <span>данные и видео — {{ mirrorHost }}</span>
+        <template v-if="engine">
+          <span>·</span>
+          <span>WebView {{ engine }}</span>
+        </template>
       </footer>
     </div>
   </div>
@@ -165,7 +169,7 @@ import { useProgressStore } from '@/stores/progress'
 import { effectiveScale } from '@/composables/useUiScale'
 import { type UiScale, useSettingsStore } from '@/stores/settings'
 import { useUpdaterStore } from '@/stores/updater'
-import { isDesktopApp, isTauri } from '@/utils/window'
+import { isDesktopApp, isMobile, isTauri } from '@/utils/window'
 
 const account = useAccountStore()
 const player = usePlayerStore()
@@ -216,6 +220,8 @@ const playerSwitches = [
 ] as const
 
 const version = ref('')
+// на Android и ТВ движок встроенный и бывает старым: версия помогает понять, что сломалось
+const engine = isMobile ? (/Chrome\/([\d.]+)/.exec(navigator.userAgent)?.[1] ?? '') : ''
 const loggingOut = ref(false)
 
 const mirrorHost = computed(() => mirror().replace(/^https?:\/\//, ''))

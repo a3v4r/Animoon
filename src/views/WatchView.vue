@@ -10,7 +10,7 @@
       ref="videoEl"
       class="video"
       disablepictureinpicture
-      @canplay="buffering = false; auto.stallEnded()"
+      @canplay="buffering = false"
       @click="onSurfaceClick"
       @dblclick="onSurfaceDblclick"
       @durationchange="sync"
@@ -18,14 +18,13 @@
       @loadedmetadata="sync"
       @pause="onPause"
       @play="onPlay"
-      @playing="buffering = false; auto.stallEnded()"
+      @playing="buffering = false"
       @progress="sync"
       @ratechange="onRateChange"
       @seeked="onSeeked"
-      @seeking="auto.seeked()"
       @timeupdate="onTimeUpdate"
       @volumechange="onVolumeChange"
-      @waiting="onWaiting"
+      @waiting="buffering = true"
     />
     <div class="shade" />
 
@@ -268,7 +267,6 @@ import EpisodeList from '@/components/player/EpisodeList.vue'
 import SeekBar, { type SeekMark } from '@/components/player/SeekBar.vue'
 import WindowControls from '@/components/shell/WindowControls.vue'
 import TogetherRoom from '@/components/together/TogetherRoom.vue'
-import { useAutoQuality } from '@/composables/useAutoQuality'
 import { type Quality, usePlayerStore } from '@/stores/player'
 import { useProgressStore } from '@/stores/progress'
 import { useReleasesStore } from '@/stores/releases'
@@ -276,6 +274,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { type PlayState, REACTIONS, type StateMessage, type SyncReason, useWatchTogetherStore } from '@/stores/watchTogether'
 import { sortEpisodes } from '@/utils/episodes'
 import { formatDuration } from '@/utils/time'
+import { masterPlaylist, readBandwidth, saveBandwidth } from '@/utils/hlsLevels'
 import { isTv, releaseTvHooks, setTvBackHook, setTvKeyHook } from '@/utils/tv'
 import { windowControls } from '@/utils/window'
 
@@ -348,11 +347,16 @@ const sources = computed<Partial<Record<Quality, string>>>(() => {
   return list
 })
 const qualities = computed(() => (Object.keys(sources.value) as Quality[]).sort((a, b) => Number(b) - Number(a)))
-const auto = useAutoQuality()
 const isAuto = computed(() => player.quality === 'auto')
+/** Что сейчас играет hls.js (в «Авто» выбирает он сам) */
+const playingQuality = ref<Quality | null>(null)
+/** Качества в порядке уровней hls.js для текущей серии */
+let hlsLevels: Quality[] = []
+let masterUrl = ''
+let bandwidthSavedAt = 0
 const activeQuality = computed<Quality>(() => {
-  const wanted = player.quality === 'auto' ? auto.level.value : player.quality
-  return wanted && sources.value[wanted] ? wanted : qualities.value[0] ?? '1080'
+  if (player.quality !== 'auto' && sources.value[player.quality]) return player.quality
+  return playingQuality.value ?? (sources.value['720'] ? '720' : qualities.value[0] ?? '1080')
 })
 
 function range (r: { start: number | null, stop: number | null } | undefined) {
@@ -417,17 +421,38 @@ function load (startAt: number): void {
   }
   error.value = ''
   loading.value = true
-  hls?.destroy()
-  hls = null
+  destroyHls()
 
   video.volume = player.volume
   video.muted = player.muted
   if (Hls.isSupported()) {
-    hls = new Hls({ maxBufferLength: 60, startPosition: startAt })
-    hls.on(Hls.Events.MANIFEST_PARSED, () => onReady(video))
-    hls.on(Hls.Events.FRAG_LOADED, (_event, data) => {
-      const stats = data.frag.stats
-      if (data.frag.type === 'main') auto.fragmentLoaded(stats.loaded, data.frag.duration, stats.loading.end - stats.loading.start)
+    const master = masterPlaylist(sources.value)
+    masterUrl = master.url
+    hlsLevels = master.levels
+    const manual = player.quality === 'auto' ? -1 : hlsLevels.indexOf(player.quality)
+    const estimate = readBandwidth()
+    const instance = new Hls({
+      maxBufferLength: 60,
+      // просмотренное не держим: на ТВ с малой памятью буфер за всю серию переполняет MSE, и видео встаёт
+      maxMaxBufferLength: 120,
+      backBufferLength: 30,
+      startPosition: startAt,
+      // с прошлой оценки скорости, без неё — с 720p
+      startLevel: manual >= 0 ? manual : estimate == null ? Math.max(0, hlsLevels.indexOf('720')) : undefined,
+      abrEwmaDefaultEstimate: estimate ?? 2_000_000
+    })
+    hls = instance
+    instance.on(Hls.Events.MANIFEST_PARSED, () => {
+      if (manual >= 0) instance.loadLevel = manual
+      onReady(video)
+    })
+    instance.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
+      playingQuality.value = hlsLevels[data.level] ?? null
+    })
+    instance.on(Hls.Events.FRAG_LOADED, () => {
+      if (Date.now() - bandwidthSavedAt < 10_000) return
+      bandwidthSavedAt = Date.now()
+      saveBandwidth(instance.bandwidthEstimate)
     })
     hls.on(Hls.Events.ERROR, (_event, data) => {
       if (!data.fatal) return
@@ -438,8 +463,8 @@ function load (startAt: number): void {
         loading.value = false
       }
     })
-    hls.loadSource(url)
-    hls.attachMedia(video)
+    instance.loadSource(masterUrl)
+    instance.attachMedia(video)
   } else {
     video.src = url
     video.currentTime = startAt
@@ -1040,30 +1065,25 @@ function onTvBack (): boolean {
   return false
 }
 
-function onWaiting (): void {
-  buffering.value = true
-  if (isAuto.value && !loading.value && !state.paused) auto.stallStarted()
+function destroyHls (): void {
+  hls?.destroy()
+  hls = null
+  if (masterUrl) URL.revokeObjectURL(masterUrl)
+  masterUrl = ''
+  hlsLevels = []
+  playingQuality.value = null
 }
 
-/** Сколько секунд уже загружено вперёд от текущей позиции */
-function bufferAhead (v: HTMLVideoElement): number {
-  for (let i = 0; i < v.buffered.length; i++) {
-    if (v.buffered.start(i) <= v.currentTime + 0.5 && v.currentTime < v.buffered.end(i)) return v.buffered.end(i) - v.currentTime
+// смена качества: в hls.js — уровень со следующего сегмента, без перезагрузки; без MSE — перезагрузка с места
+watch(() => player.quality, value => {
+  if (hls && hlsLevels.length) {
+    hls.nextLevel = value === 'auto' ? -1 : hlsLevels.indexOf(value)
+    return
   }
-  return 0
-}
-
-// при переходе на «Авто» стартуем с качества по оценке скорости
-watch(isAuto, value => {
-  if (value) auto.start(qualities.value)
-})
-
-watch(activeQuality, value => {
-  if (loadedQuality && value !== loadedQuality) load(videoEl.value?.currentTime ?? 0)
+  if (loadedQuality && activeQuality.value !== loadedQuality) load(videoEl.value?.currentTime ?? 0)
 })
 
 let detachTogether: (() => void) | undefined
-let autoTimer: number | undefined
 
 onMounted(async () => {
   window.addEventListener('keydown', onAnyKey, true)
@@ -1093,12 +1113,7 @@ onMounted(async () => {
       loading.value = false
       return
     }
-    if (isAuto.value) auto.start(qualities.value)
     load(startPosition())
-    autoTimer = window.setInterval(() => {
-      const v = videoEl.value
-      if (isAuto.value && v && !loading.value) auto.check(bufferAhead(v), !v.paused)
-    }, 3000)
     together.setActivity({ release: Number(props.id), ordinal: props.ordinal, title: release.value.name.main })
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
@@ -1126,12 +1141,10 @@ onBeforeUnmount(() => {
   together.setBuffering(false)
   window.clearInterval(tickTimer)
   window.clearInterval(countdownTimer)
-  window.clearInterval(autoTimer)
-  auto.dispose()
   detachTogether?.()
   // следующая серия сама сообщит о себе; ушли из плеера совсем — для друзей больше ничего не смотрим
   if (router.currentRoute.value.name !== 'watch') together.setActivity(null)
-  hls?.destroy()
+  destroyHls()
 })
 </script>
 
