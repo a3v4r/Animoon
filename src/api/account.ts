@@ -47,18 +47,28 @@ export function getFavoriteIds (): Promise<number[]> {
 }
 
 // API отдаёт не больше 50 за запрос
-export function getFavorites (page: number, limit = 50, sorting = 'FRESH_AT_DESC'): Promise<Paginated<ReleaseFull>> {
+const FAVORITES_PAGE = 50
+
+/**
+ * Только поля, которые нужны карточкам и индексу серий: полная страница весит ~1,7 МБ,
+ * урезанная — ~0,1 МБ (на ТВ 221 релиз грузился 20 с)
+ */
+const FAVORITE_FIELDS = 'id,name.main,poster,type,year,season,is_ongoing,publish_day,episodes_total,genres.name,episodes.id,episodes.ordinal'
+
+export function getFavorites (page: number, limit = FAVORITES_PAGE, sorting = 'FRESH_AT_DESC'): Promise<Paginated<ReleaseFull>> {
   return api<Paginated<ReleaseFull>>('/accounts/users/me/favorites/releases', {
     method: 'POST',
-    body: { page, limit, f: { sorting } }
+    body: { page, limit, f: { sorting }, include: FAVORITE_FIELDS }
   })
 }
 
-export async function getAllFavorites (): Promise<ReleaseFull[]> {
-  const first = await getFavorites(1)
-  const pages = first.meta.pagination.total_pages
-  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => getFavorites(i + 2)))
-  return [first, ...rest].flatMap(page => page.data)
+/** expected — сколько релизов в избранном по списку id: тогда все страницы запрашиваются сразу, а не после первой */
+export async function getAllFavorites (expected = 0): Promise<ReleaseFull[]> {
+  const guess = Math.max(1, Math.ceil(expected / FAVORITES_PAGE))
+  const pages = await Promise.all(Array.from({ length: guess }, (_, i) => getFavorites(i + 1)))
+  const total = pages[0].meta.pagination.total_pages
+  const rest = await Promise.all(Array.from({ length: Math.max(0, total - guess) }, (_, i) => getFavorites(guess + i + 1)))
+  return [...pages, ...rest].flatMap(page => page.data)
 }
 
 export function addFavorite (releaseId: number): Promise<number[]> {

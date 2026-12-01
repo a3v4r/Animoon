@@ -245,7 +245,12 @@ async function acceptCode (): Promise<void> {
     otpStatus.value = 'Готово: телевизор войдёт через несколько секунд.'
     otpCode.value = ''
   } catch (e) {
-    otpStatus.value = e instanceof ApiError && e.status === 404 ? 'Код не найден или истёк, обновите его на ТВ.' : (e instanceof Error ? e.message : String(e))
+    // 401 с пустым телом API отдаёт и на уже подтверждённый код
+    otpStatus.value = e instanceof ApiError && e.status === 404
+      ? 'Код не найден или истёк, обновите его на ТВ.'
+      : e instanceof ApiError && e.status === 401
+        ? 'Код уже подтверждён — телевизор войдёт сам. Если не вошёл, обновите код на ТВ и введите новый.'
+        : (e instanceof Error ? e.message : String(e))
   } finally {
     otpLoading.value = false
   }

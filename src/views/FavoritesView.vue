@@ -186,9 +186,11 @@ async function load (): Promise<void> {
   loading.value = true
   error.value = ''
   try {
-    const list = await getAllFavorites()
+    await account.whenReady()
     if (seq !== loadSeq) return
-    for (const release of list) index.learn(release)
+    const list = await getAllFavorites(account.favoriteIds.size)
+    if (seq !== loadSeq) return
+    index.learnMany(list)
     releases.value = list
   } catch (e) {
     if (seq === loadSeq) error.value = e instanceof Error ? e.message : String(e)
@@ -199,7 +201,15 @@ async function load (): Promise<void> {
 
 onMounted(load)
 
-watch(() => [account.favoriteIds, account.isAuthorized], () => { void load() })
+// тот же набор id, что уже на экране (например, повторный init), — не перезагружаем
+function showsIds (ids: Set<number>): boolean {
+  return !loading.value && !error.value && releases.value.length === ids.size && releases.value.every(r => ids.has(r.id))
+}
+
+watch(() => [account.favoriteIds, account.isAuthorized] as const, ([ids, authorized]) => {
+  if (authorized && showsIds(ids)) return
+  void load()
+})
 </script>
 
 <style scoped>

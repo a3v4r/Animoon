@@ -31,9 +31,16 @@ export const useEpisodeIndexStore = defineStore('episodeIndex', () => {
   }
 
   function learn (release: Pick<ReleaseFull, 'id' | 'episodes'>): void {
-    for (const episode of release.episodes) episodeRelease.value[episode.id] = release.id
-    releasedCount.value[release.id] = release.episodes.length
-    lastOrdinal.value[release.id] = release.episodes.reduce((max, e) => Math.max(max, e.ordinal), 0)
+    learnMany([release])
+  }
+
+  /** Пачкой — одна запись в хранилище вместо записи на каждый релиз (избранное — сотни релизов) */
+  function learnMany (releases: Pick<ReleaseFull, 'id' | 'episodes'>[]): void {
+    for (const release of releases) {
+      for (const episode of release.episodes) episodeRelease.value[episode.id] = release.id
+      releasedCount.value[release.id] = release.episodes.length
+      lastOrdinal.value[release.id] = release.episodes.reduce((max, e) => Math.max(max, e.ordinal), 0)
+    }
     persist()
   }
 
@@ -101,5 +108,5 @@ export const useEpisodeIndexStore = defineStore('episodeIndex', () => {
     }
   }
 
-  return { learn, releaseProgress, isStale, resolveUnknown }
+  return { learn, learnMany, releaseProgress, isStale, resolveUnknown }
 })

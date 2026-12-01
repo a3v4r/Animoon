@@ -28,7 +28,19 @@ export const useAccountStore = defineStore('account', () => {
     favoriteIds.value = new Set()
   }
 
-  async function init (): Promise<void> {
+  // последний init: избранное ждёт список id, чтобы не грузить релизы дважды
+  let pending: Promise<void> = Promise.resolve()
+
+  function init (): Promise<void> {
+    pending = loadSession()
+    return pending
+  }
+
+  function whenReady (): Promise<void> {
+    return pending
+  }
+
+  async function loadSession (): Promise<void> {
     if (!token.value) return
     try {
       const [me, ids] = await Promise.all([accountApi.getProfile(), accountApi.getFavoriteIds()])
@@ -69,5 +81,5 @@ export const useAccountStore = defineStore('account', () => {
     favoriteIds.value = new Set(ids)
   }
 
-  return { token, profile, favoriteIds, isAuthorized, init, login, loginWithToken, logout, dropSession, isFavorite, toggleFavorite }
+  return { token, profile, favoriteIds, isAuthorized, init, whenReady, login, loginWithToken, logout, dropSession, isFavorite, toggleFavorite }
 })

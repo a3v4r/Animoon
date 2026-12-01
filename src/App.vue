@@ -37,6 +37,8 @@ import { listenDeepLinks } from '@/utils/deepLink'
 const route = useRoute()
 const router = useRouter()
 const account = useAccountStore()
+// до монтирования страниц: избранное ждёт список id (account.whenReady), а onMounted страницы срабатывает раньше нашего
+const sessionReady = account.init()
 const progress = useProgressStore()
 const notifications = useNotificationsStore()
 const episodeIndex = useEpisodeIndexStore()
@@ -82,7 +84,7 @@ onMounted(async () => {
   updater.start()
   together.start()
   void listenDeepLinks(url => together.openLink(url))
-  await account.init()
+  await sessionReady
   notifications.start()
   await progress.sync()
   void episodeIndex.resolveUnknown()
