@@ -2,7 +2,7 @@
   <header class="bar" :class="{ 'bar--solid': solid }" data-tauri-drag-region>
     <div class="brand" data-tauri-drag-region>
       <span class="brand-cell" data-tauri-drag-region>
-        <img class="mark" :src="markUrl" alt="" draggable="false" data-tauri-drag-region>
+        <brand-mark class="mark" data-tauri-drag-region />
       </span>
       <span class="brand-name" data-tauri-drag-region>Animoon</span>
     </div>
@@ -28,8 +28,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppNotifications from '@/components/AppNotifications.vue'
 import AppSearch from '@/components/AppSearch.vue'
-// ?no-inline: иначе Vite заинлайнит SVG как data:, а CSP img-src data: не пускает
-import markUrl from '@/assets/brand/mark.svg?no-inline'
+import BrandMark from '@/components/shell/BrandMark.vue'
 import { isDesktopApp } from '@/utils/window'
 import WindowControls from './WindowControls.vue'
 
@@ -73,7 +72,7 @@ onBeforeUnmount(removeAfterEach)
 
 .bar--solid::before {
   height: var(--bar-height);
-  background: rgba(11, 12, 16, 0.94);
+  background: rgba(var(--bg-rgb), 0.94);
   border-bottom: 1px solid var(--line);
 }
 
@@ -123,7 +122,7 @@ onBeforeUnmount(removeAfterEach)
 }
 
 .icon-btn:hover {
-  background: rgba(40, 44, 54, 0.85);
+  background: rgba(var(--surface-3-rgb), 0.85);
 }
 
 .sep {

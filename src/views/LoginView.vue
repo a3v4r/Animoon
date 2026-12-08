@@ -1,7 +1,7 @@
 <template>
   <div class="login-page">
     <div class="login">
-      <img class="mark" :src="markUrl" alt="" draggable="false">
+      <brand-mark class="mark" />
       <h1 class="title font-display">Вход в AniLiberty</h1>
       <p class="lead">Избранное и история просмотра синхронизируются с аккаунтом на сайте.</p>
 
@@ -87,8 +87,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import * as accountApi from '@/api/account'
 import { mirror } from '@/api/http'
-// ?no-inline: иначе Vite встроит SVG как data:, а CSP img-src его не пустит
-import markUrl from '@/assets/brand/mark.svg?no-inline'
+import BrandMark from '@/components/shell/BrandMark.vue'
 import { useAccountStore } from '@/stores/account'
 import { useEpisodeIndexStore } from '@/stores/episodeIndex'
 import { useProgressStore } from '@/stores/progress'
@@ -224,7 +223,7 @@ onBeforeUnmount(stopCode)
   display: grid;
   place-items: center;
   padding: 32px 16px;
-  background: radial-gradient(800px 400px at 50% 0%, rgba(92, 225, 230, 0.08), transparent 70%);
+  background: radial-gradient(800px 400px at 50% 0%, rgba(var(--accent-rgb), 0.08), transparent 70%);
 }
 
 .login {

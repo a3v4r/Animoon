@@ -1,7 +1,7 @@
 <template>
   <!-- класс rail: utils/tv.ts так находит боковое меню (влево из контента — сюда, вправо — обратно) -->
   <nav class="rail tv-menu" aria-label="Разделы">
-    <img class="mark" :src="markUrl" alt="" draggable="false">
+    <brand-mark class="mark" />
     <div class="items" data-nav="list">
       <router-link
         v-for="item in items"
@@ -21,8 +21,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-// ?no-inline: иначе Vite встроит SVG как data:, а CSP img-src его не пустит
-import markUrl from '@/assets/brand/mark.svg?no-inline'
+import BrandMark from '@/components/shell/BrandMark.vue'
 import { SECTIONS, SETTINGS_SECTION, type Section } from '@/router/sections'
 
 const SEARCH: Section = { name: 'search', title: 'Поиск', icon: 'mdi-magnify', activeIcon: 'mdi-magnify', keywords: [] }
@@ -56,7 +55,7 @@ const activeName = computed(() => (items.some(i => i.name === route.name) ? Stri
 /* фокус в меню — разворачиваем поверх контента с подписями */
 .tv-menu:focus-within {
   width: u(232);
-  background: linear-gradient(90deg, rgba(11, 12, 16, 0.98) 70%, rgba(11, 12, 16, 0.9));
+  background: linear-gradient(90deg, rgba(var(--bg-rgb), 0.98) 70%, rgba(var(--bg-rgb), 0.9));
   box-shadow: u(24) 0 u(48) rgba(0, 0, 0, 0.6);
 }
 
