@@ -107,3 +107,21 @@ export interface AppStatus {
   is_alive: boolean
   available_api_endpoints: string[]
 }
+
+export interface FranchiseRelease {
+  id: string
+  sort_order: number
+  release_id: number
+  release: Release
+}
+
+/** Франшиза: части в порядке просмотра по sort_order */
+export interface Franchise {
+  id: string
+  name: string
+  name_english: string | null
+  first_year: number | null
+  last_year: number | null
+  total_releases: number
+  franchise_releases: FranchiseRelease[]
+}

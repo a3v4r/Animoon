@@ -12,8 +12,10 @@
       </button>
       <!-- Колесо не перехватываем: полку листают стрелки, Shift + колесо и тачпад -->
       <div ref="strip" class="strip" @scroll.passive="updateArrows">
-        <div v-for="release in releases" :key="release.id" class="item">
-          <release-card compact :release="release" />
+        <div v-for="(release, i) in releases" :key="release.id" class="item">
+          <slot name="item" :release="release" :index="i">
+            <release-card compact :release="release" />
+          </slot>
         </div>
         <router-link v-if="moreTo" class="all" :to="moreTo">
           <v-icon icon="mdi-arrow-right" size="24" />

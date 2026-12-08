@@ -79,6 +79,15 @@
           </router-link>
         </div>
       </section>
+
+      <tv-row v-for="franchise in franchises" :key="franchise.id" class="chronology" title="Хронология" :subtitle="franchise.subtitle">
+        <tv-card
+          v-for="part in franchise.releases"
+          :key="part.id"
+          :release="part"
+          :note="part.id === release.id ? 'Вы здесь' : null"
+        />
+      </tv-row>
     </template>
   </div>
 </template>
@@ -87,6 +96,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { mediaUrl } from '@/api/http'
 import type { Episode, ReleaseFull } from '@/api/types'
+import { useFranchiseChronology } from '@/composables/useFranchiseChronology'
 import { useAccountStore } from '@/stores/account'
 import { useEpisodeIndexStore } from '@/stores/episodeIndex'
 import { useProgressStore } from '@/stores/progress'
@@ -94,6 +104,8 @@ import { useReleasesStore } from '@/stores/releases'
 import { hasMeaningfulProgress, nextEpisodeToWatch, sortEpisodes } from '@/utils/episodes'
 import { pluralize } from '@/utils/plural'
 import { setNavEntry } from '@/utils/tv'
+import TvCard from '../TvCard.vue'
+import TvRow from '../TvRow.vue'
 
 const props = defineProps<{ id: string }>()
 
@@ -109,6 +121,7 @@ const index = useEpisodeIndexStore()
 const release = ref<ReleaseFull | null>(releases.peek(props.id))
 const error = ref('')
 const trackEl = ref<HTMLElement | null>(null)
+const franchises = useFranchiseChronology(() => release.value?.id)
 
 const episodes = computed(() => sortEpisodes(release.value?.episodes ?? []))
 const continueEpisode = computed(() => nextEpisodeToWatch(episodes.value, progress.get))
@@ -323,6 +336,10 @@ onMounted(load)
 
 .episodes {
   position: relative;
+  margin-top: u(28);
+}
+
+.chronology {
   margin-top: u(28);
 }
 

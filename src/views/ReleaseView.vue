@@ -14,7 +14,7 @@
     </div>
 
     <template v-else-if="release">
-      <section class="hero">
+      <section class="hero" data-backdrop-cover>
         <div class="art">
           <div class="art-fade">
             <transition name="fade">
@@ -113,6 +113,8 @@
         </dl>
       </section>
 
+      <franchise-chronology :release-id="release.id" />
+
       <section class="episodes">
         <header class="episodes-head">
           <h2 class="font-display">Серии</h2>
@@ -206,6 +208,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type { Episode, ReleaseFull } from '@/api/types'
 import EpisodeCard from '@/components/release/EpisodeCard.vue'
+import FranchiseChronology from '@/components/release/FranchiseChronology.vue'
 import { episodeFrame, posterFrame, useProgressiveFrame } from '@/composables/useProgressiveFrame'
 import { useAccountStore } from '@/stores/account'
 import { useProgressStore } from '@/stores/progress'
@@ -499,14 +502,14 @@ onMounted(() => {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: linear-gradient(90deg, rgba(11, 12, 16, 0.94) 0, rgba(11, 12, 16, 0.8) 42%, rgba(11, 12, 16, 0) 76%);
+  background: linear-gradient(90deg, rgba(var(--bg-rgb), 0.94) 0, rgba(var(--bg-rgb), 0.8) 42%, rgba(var(--bg-rgb), 0) 76%);
   -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent);
   mask-image: linear-gradient(180deg, #000 70%, transparent);
 }
 
 @media (max-width: 1180px) {
   .scrim {
-    background: linear-gradient(90deg, rgba(11, 12, 16, 0.94) 0, rgba(11, 12, 16, 0.84) 58%, rgba(11, 12, 16, 0.2) 92%);
+    background: linear-gradient(90deg, rgba(var(--bg-rgb), 0.94) 0, rgba(var(--bg-rgb), 0.84) 58%, rgba(var(--bg-rgb), 0.2) 92%);
   }
 }
 
@@ -568,7 +571,7 @@ onMounted(() => {
   height: 28px;
   padding: 0 12px;
   border-radius: 999px;
-  background: rgba(30, 33, 41, 0.72);
+  background: rgba(var(--surface-2-rgb), 0.72);
   box-shadow: inset 0 0 0 1px var(--line-2);
   color: var(--text-2);
   font-size: 13px;
@@ -639,14 +642,14 @@ onMounted(() => {
 }
 
 .action--glass {
-  background: rgba(30, 33, 41, 0.72) !important;
+  background: rgba(var(--surface-2-rgb), 0.72) !important;
   box-shadow: inset 0 0 0 1px var(--glass-line);
   color: var(--text) !important;
 }
 
 .action--on {
   background: var(--accent-soft) !important;
-  box-shadow: inset 0 0 0 1px rgba(92, 225, 230, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.45);
   color: var(--accent) !important;
 }
 
@@ -655,7 +658,7 @@ onMounted(() => {
   margin: 0 0 4px auto;
   padding: 4px 16px;
   border-radius: 16px;
-  background: rgba(12, 14, 18, 0.82);
+  background: rgba(var(--glass-rgb), 0.82);
   backdrop-filter: blur(20px) saturate(1.3);
   box-shadow: inset 0 0 0 1px var(--glass-line);
 }
@@ -753,7 +756,7 @@ onMounted(() => {
   height: 18px;
   flex: none;
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(var(--fg-rgb), 0.16);
   transition: background-color 0.15s;
 }
 
@@ -771,7 +774,7 @@ onMounted(() => {
 
 .switch input:checked + .track {
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px rgba(92, 225, 230, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.45);
 }
 
 .switch input:checked + .track::after {
@@ -820,7 +823,7 @@ onMounted(() => {
 }
 
 .seg--on {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(var(--fg-rgb), 0.12);
   color: var(--text);
 }
 
@@ -939,7 +942,7 @@ onMounted(() => {
 }
 
 .row-toggle:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(var(--fg-rgb), 0.08);
   color: var(--text);
 }
 
@@ -966,7 +969,7 @@ onMounted(() => {
   }
 
   .scrim {
-    background: linear-gradient(0deg, rgba(11, 12, 16, 0.97) 0, rgba(11, 12, 16, 0.82) 55%, rgba(11, 12, 16, 0.2) 100%);
+    background: linear-gradient(0deg, rgba(var(--bg-rgb), 0.97) 0, rgba(var(--bg-rgb), 0.82) 55%, rgba(var(--bg-rgb), 0.2) 100%);
   }
 
   .title {
