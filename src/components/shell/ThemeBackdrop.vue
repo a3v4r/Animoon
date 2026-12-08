@@ -1,13 +1,20 @@
 <template>
   <!-- фон приглушён прозрачностью целиком: он не должен спорить с обложками и текстом -->
-  <canvas v-show="effect" ref="canvasEl" class="backdrop" :style="{ opacity: dim }" aria-hidden="true" />
+  <canvas
+    v-show="effect"
+    ref="canvasEl"
+    class="backdrop"
+    :class="{ 'backdrop--preview': preview }"
+    :style="{ opacity: dim }"
+    aria-hidden="true"
+  />
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSettingsStore } from '@/stores/settings'
-import { palette, type ThemeEffect } from '@/utils/themes'
+import { palette, type ThemeEffect, type ThemeId } from '@/utils/themes'
 import { isTv } from '@/utils/tv'
 
 /**
@@ -16,20 +23,27 @@ import { isTv } from '@/utils/tv'
  * тянет за собой), прокрутка уносит его вместе со страницей; толчок плавно затухает. Дальние частицы
  * сдвигаются меньше ближних.
  * Не рисуем в плеере, в скрытом окне и при «уменьшить движение» (там — один неподвижный кадр).
+ * preview — миниатюра темы theme в своём блоке (плитки в настройках): та же сцена, только уменьшенная.
  */
+const props = defineProps<{ theme?: ThemeId, preview?: boolean }>()
 const { settings } = useSettingsStore()
+const themeId = computed(() => props.theme ?? settings.theme)
+/** превью рисует сцену больше блока и уменьшает её — как экран в миниатюре */
+const zoom = props.preview ? 1.5 : 1
 const route = useRoute()
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 
 // 30 кадров/с на быстром мониторе выглядят рывками: на ПК рисуем с частотой экрана (кадр ≈ 0,3 мс),
 // на телефоне не чаще 60 ради батареи, на слабых приставках ТВ — 30
-const FRAME_MS = isTv ? 1000 / 30 : window.matchMedia('(pointer: coarse)').matches ? 1000 / 61 : 0
+const FRAME_MS = isTv ? 1000 / 30 : props.preview || window.matchMedia('(pointer: coarse)').matches ? 1000 / 61 : 0
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
-const effect = computed<ThemeEffect | null>(() => palette(settings.theme).effect ?? null)
-const inPlayer = computed(() => route.meta.fullscreenLayout === true)
+const effect = computed<ThemeEffect | null>(() => palette(themeId.value).effect ?? null)
+const inPlayer = computed(() => !props.preview && route.meta.fullscreenLayout === true)
 const dim = computed(() => {
-  const p = palette(settings.theme)
+  const p = palette(themeId.value)
+  // в маленькой плитке приглушённый фон теряется
+  if (props.preview) return 1
   // звёзды мелкие и тёмного неба почти не занимают — их можно ярче
   return p.light ? 0.7 : p.effect === 'stars' ? 0.75 : 0.55
 })
@@ -69,7 +83,7 @@ let time = 0
 const sky = { x: 0, y: 0, tx: 0, ty: 0 }
 const SKY_MAX = 600
 /** полёт вперёд у звёзд: на сколько глубины (дальняя звезда — 1) приближаются за секунду */
-const STAR_SPEED = 0.07
+const STAR_SPEED = 0.035
 /** ближе этой глубины звезда пролетела мимо — рождается заново вдали */
 const STAR_NEAR = 0.12
 const PAD = 40
@@ -81,7 +95,9 @@ const clampSky = (v: number) => Math.max(-SKY_MAX, Math.min(SKY_MAX, v))
 
 /** Плотность от площади: на телефоне меньше частиц, чем на большом мониторе */
 function count (perPixels: number, max: number): number {
-  return Math.max(4, Math.min(max, Math.round((width * height) / perPixels)))
+  // в плитке-превью гуще: иначе в миниатюре по паре частиц
+  const area = width * height * (props.preview ? 8 : 1)
+  return Math.max(4, Math.min(max, Math.round(area / perPixels)))
 }
 
 function particle (over: Partial<Particle>): Particle {
@@ -97,12 +113,12 @@ function hexRgb (hex: string): [number, number, number] {
 }
 
 function accentRgb (): string {
-  return hexRgb(palette(settings.theme).accent).join(', ')
+  return hexRgb(palette(themeId.value).accent).join(', ')
 }
 
 /** смесь акцента с цветом: оттенки лепестков и пятен */
 function tint (mix: number, to: [number, number, number]): string {
-  const a = hexRgb(palette(settings.theme).accent)
+  const a = hexRgb(palette(themeId.value).accent)
   return a.map((v, i) => Math.round(v + (to[i]! - v) * mix)).join(', ')
 }
 
@@ -170,9 +186,16 @@ function resize (): void {
   if (!canvas) return
   // мягкие эффекты не требуют полного разрешения
   const kind = effect.value
-  const scale = kind === 'clouds' ? 0.5 : Math.min(window.devicePixelRatio || 1, 1.5)
-  width = window.innerWidth
-  height = window.innerHeight
+  let scale = kind === 'clouds' ? 0.5 : Math.min(window.devicePixelRatio || 1, 1.5)
+  if (props.preview) {
+    const box = canvas.getBoundingClientRect()
+    scale = (window.devicePixelRatio || 1) / zoom
+    width = box.width * zoom
+    height = box.height * zoom
+  } else {
+    width = window.innerWidth
+    height = window.innerHeight
+  }
   canvas.width = Math.round(width * scale)
   canvas.height = Math.round(height * scale)
   ctx = canvas.getContext('2d')
@@ -302,7 +325,8 @@ function drawStars (c: CanvasRenderingContext2D, dt: number, speed = STAR_SPEED,
     const fade = horizon ? Math.min(1, Math.max(0, (height * 0.92 - sy) / (height * 0.5))) : 1
     if (fade <= 0) continue
     c.strokeStyle = `rgba(${p.color}, ${(0.45 + 0.55 * tw) * (0.55 + 0.45 * near) * appear * fade})`
-    c.lineWidth = 0.5 + 1.8 * near
+    // в превью сцена уменьшена, а звёзды должны остаться той же толщины, что на экране
+    c.lineWidth = (0.5 + 1.8 * near) * zoom
     c.beginPath()
     c.moveTo(sx, sy)
     c.lineTo(sx + tx, sy + ty)
@@ -679,7 +703,7 @@ function draw (dt: number): void {
     case 'ocean': drawOcean(c, dt); break
     case 'sunbeams': drawSunbeams(c, dt); break
   }
-  eraseUnderCover(c)
+  if (!props.preview) eraseUnderCover(c)
 }
 
 function tick (now: number): void {
@@ -698,8 +722,8 @@ function onPointerMove (e: PointerEvent): void {
   if (pointer.known && frame && settings.themeMotion) {
     // мышь «поворачивает голову» — небо едет навстречу; палец тянет небо за собой
     const k = e.pointerType === 'touch' ? 1.5 : -1.5
-    sky.tx = clampSky(sky.tx + (e.clientX - pointer.x) * k)
-    sky.ty = clampSky(sky.ty + (e.clientY - pointer.y) * k)
+    sky.tx = clampSky(sky.tx + (e.clientX - pointer.x) * k * zoom)
+    sky.ty = clampSky(sky.ty + (e.clientY - pointer.y) * k * zoom)
   }
   pointer.x = e.clientX
   pointer.y = e.clientY
@@ -751,18 +775,32 @@ function onResize (): void {
 watch(effect, onResize)
 watch(running, update)
 
+let observer: ResizeObserver | null = null
+
 onMounted(() => {
   onResize()
+  document.addEventListener('visibilitychange', update)
+  reducedMotion.addEventListener('change', update)
+  const canvas = canvasEl.value
+  if (props.preview && canvas) {
+    // превью откликается только на мышь над ним самим
+    observer = new ResizeObserver(onResize)
+    observer.observe(canvas)
+    canvas.addEventListener('pointermove', onPointerMove, { passive: true })
+    canvas.addEventListener('pointerleave', onPointerLeave)
+    return
+  }
   window.addEventListener('resize', onResize)
   window.addEventListener('pointermove', onPointerMove, { passive: true })
   document.documentElement.addEventListener('pointerleave', onPointerLeave)
   window.addEventListener('scroll', onScroll, { capture: true, passive: true })
-  document.addEventListener('visibilitychange', update)
-  reducedMotion.addEventListener('change', update)
 })
 
 onBeforeUnmount(() => {
   stop()
+  observer?.disconnect()
+  canvasEl.value?.removeEventListener('pointermove', onPointerMove)
+  canvasEl.value?.removeEventListener('pointerleave', onPointerLeave)
   window.removeEventListener('resize', onResize)
   window.removeEventListener('pointermove', onPointerMove)
   document.documentElement.removeEventListener('pointerleave', onPointerLeave)
@@ -779,5 +817,10 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+
+.backdrop--preview {
+  position: absolute;
+  pointer-events: auto;
 }
 </style>

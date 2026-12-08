@@ -49,10 +49,22 @@
       <section class="group" aria-labelledby="set-ui">
         <h2 id="set-ui" class="group-title">Интерфейс</h2>
         <div class="panel">
-          <div class="row row--wrap">
-            <div id="theme-label" class="row-text">
-              <div class="row-title">Тема</div>
-              <div class="row-sub">Цвет фона и акцента.</div>
+          <div class="row row--stack">
+            <div class="theme-head">
+              <div id="theme-label" class="row-text">
+                <div class="row-title">Тема</div>
+                <div class="row-sub">Цвета и живой фон.</div>
+              </div>
+              <button
+                class="ui-btn motion"
+                :class="{ 'motion--on': settings.themeMotion }"
+                :aria-pressed="settings.themeMotion"
+                title="Фон откликается на мышь, касания и прокрутку"
+                @click="settings.themeMotion = !settings.themeMotion"
+              >
+                <v-icon icon="mdi-cursor-default-click-outline" size="18" />
+                Интерактивный фон
+              </button>
             </div>
             <div class="themes" role="group" aria-labelledby="theme-label">
               <button
@@ -61,20 +73,14 @@
                 class="ui-btn theme"
                 :class="{ 'theme--on': settings.theme === t.id }"
                 :aria-pressed="settings.theme === t.id"
-                :style="{ '--t-bg': t.bg, '--t-surface': t.surface2, '--t-accent': t.accent }"
+                :style="{ '--t-bg': t.bg, '--t-accent': t.accent, '--t-text': t.light ? t.light.text : '#f5f6f8' }"
                 @click="settings.theme = t.id"
               >
-                <span class="theme-swatch" aria-hidden="true"><span /></span>
-                {{ t.title }}
+                <theme-backdrop :theme="t.id" preview />
+                <v-icon v-if="settings.theme === t.id" class="theme-check" icon="mdi-check-circle" size="20" />
+                <span class="theme-name"><span class="theme-dot" aria-hidden="true" />{{ t.title }}</span>
               </button>
             </div>
-          </div>
-          <div class="row">
-            <label for="set-themeMotion" class="row-text">
-              <span class="row-title">Интерактивный фон</span>
-              <span class="row-sub">Фон темы откликается на мышь, касания и прокрутку.</span>
-            </label>
-            <toggle-switch id="set-themeMotion" v-model="settings.themeMotion" />
           </div>
           <div v-if="isDesktopApp" class="row row--wrap">
             <div id="scale-label" class="row-text">
@@ -207,6 +213,7 @@ import { computed, onMounted, ref } from 'vue'
 import * as accountApi from '@/api/account'
 import { ApiError, mediaUrl, mirror } from '@/api/http'
 import PageHeader from '@/components/ui/PageHeader.vue'
+import ThemeBackdrop from '@/components/shell/ThemeBackdrop.vue'
 import ToggleSwitch from '@/components/ui/ToggleSwitch.vue'
 import { useAccountStore } from '@/stores/account'
 import { type QualityMode, usePlayerStore } from '@/stores/player'
@@ -433,66 +440,119 @@ label.row-text {
   outline-offset: 2px;
 }
 
-.themes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.row--stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
 }
 
-.theme {
+.theme-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+/* интерактивность фона — пилюля рядом с заголовком */
+.motion {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 36px;
-  padding: 0 12px 0 6px;
-  border-radius: 10px;
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line);
+  height: 34px;
+  padding: 0 14px 0 12px;
+  border-radius: 999px;
+  background: rgba(var(--fg-rgb), 0.06);
   font-size: 13px;
   font-weight: 600;
-  color: var(--text-2);
+  color: var(--text-3);
+  transition: background-color 0.15s, color 0.15s;
 }
 
-.theme:hover {
+.motion:hover {
   color: var(--text);
 }
 
-.theme--on {
-  color: var(--text);
-  box-shadow: inset 0 0 0 2px var(--accent);
+.motion--on {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.45);
+  color: var(--accent);
 }
 
-.theme:focus-visible {
+.motion--on:hover {
+  color: var(--accent);
+}
+
+.motion:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* мини-превью: фон темы, карточка и акцент */
-.theme-swatch {
+/* плитки тем: в каждой живой фон темы в миниатюре */
+.themes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.theme {
   position: relative;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  background: var(--t-bg);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  aspect-ratio: 16 / 10;
   overflow: hidden;
+  border-radius: 12px;
+  background: var(--t-bg);
+  box-shadow: inset 0 0 0 1px rgba(var(--fg-rgb), 0.12);
+  transition: box-shadow 0.15s, transform 0.15s;
 }
 
-.theme-swatch::before {
-  content: '';
-  position: absolute;
-  inset: 12px 0 0;
-  background: var(--t-surface);
+.theme:hover {
+  transform: translateY(-2px);
 }
 
-.theme-swatch span {
+.theme--on {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.theme:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.theme-name {
   position: absolute;
-  top: 5px;
-  left: 6px;
-  width: 12px;
-  height: 12px;
+  left: 10px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--t-text);
+  pointer-events: none;
+}
+
+.theme-dot {
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--t-accent);
+}
+
+.theme-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  color: var(--t-accent);
+  pointer-events: none;
+}
+
+@media (max-width: 560px) {
+  .themes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .theme-head {
+    flex-wrap: wrap;
+  }
 }
 
 .about {
