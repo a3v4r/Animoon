@@ -18,7 +18,7 @@ import { palette, type ThemeEffect, type ThemeId } from '@/utils/themes'
 import { isTv } from '@/utils/tv'
 
 /**
- * Живой фон темы под содержимым: звёзды, закат, лепестки, светлячки, море, облака, солнечные лучи.
+ * Живой фон темы под содержимым: звёзды, закат, лепестки, светлячки, море, снег.
  * Отклик в духе rymd (Hakim El Hattab): движение мыши толкает «небо» в обратную сторону (палец на телефоне —
  * тянет за собой), прокрутка уносит его вместе со страницей; толчок плавно затухает. Дальние частицы
  * сдвигаются меньше ближних.
@@ -63,8 +63,7 @@ interface Particle {
   color: string
 }
 
-interface Cloud { x: number, y: number, size: number, speed: number, depth: number, puffs: [number, number, number][] }
-/** стайка птиц («День») или косяк рыб («Океан»): у каждой смещение от вожака и фаза */
+/** косяк рыб («Океан»): у каждой смещение от вожака и фаза */
 interface Flock { x: number, y: number, vx: number, birds: [number, number, number][] }
 
 let ctx: CanvasRenderingContext2D | null = null
@@ -72,7 +71,6 @@ let width = 0
 let height = 0
 let particles: Particle[] = []
 let extras: Particle[] = []
-let clouds: Cloud[] = []
 let flock: Flock | null = null
 let nextEvent = 3
 let frame = 0
@@ -126,7 +124,6 @@ function seed (): void {
   const kind = effect.value
   particles = []
   extras = []
-  clouds = []
   flock = null
   nextEvent = time + 2
   sky.x = sky.y = sky.tx = sky.ty = 0
@@ -142,17 +139,12 @@ function seed (): void {
     }))
     // пыльца: мелкие точки медленно поднимаются
     extras = Array.from({ length: count(14000, 90) }, () => particle({ size: rand(0.6, 1.6), vy: -rand(6, 18) }))
-  } else if (kind === 'clouds') {
-    clouds = Array.from({ length: Math.max(3, Math.round(width / 330)) }, () => cloud(rand(-200, width)))
-    extras = Array.from({ length: count(45000, 26) }, () => bokeh(rand(0, height)))
+  } else if (kind === 'snow') {
+    particles = Array.from({ length: count(9000, 200) }, () => flake(rand(-10, height)))
   } else if (kind === 'ocean') {
     particles = Array.from({ length: count(20000, 70) }, () => bubble(rand(0, height)))
     // планктон: мелкие светлые точки висят в толще воды
     extras = Array.from({ length: count(11000, 110) }, () => particle({ size: rand(0.6, 1.8), vx: rand(-4, 4), vy: rand(-3, 3) }))
-  } else if (kind === 'sunbeams') {
-    // пылинки в солнечных лучах
-    particles = Array.from({ length: count(8000, 180) }, () => particle({ size: rand(0.7, 2.2), vx: rand(-6, 6), vy: rand(-4, 6) }))
-    extras = Array.from({ length: count(60000, 18) }, () => bokeh(rand(0, height)))
   }
 }
 
@@ -160,20 +152,17 @@ function petal (y: number): Particle {
   const depth = rand(0.35, 1)
   return particle({
     x: rand(-60, width), y, depth, size: 4 + depth * 8, vy: 18 + depth * 34, speed: rand(0.8, 1.8),
-    rot: rand(0, Math.PI * 2), spin: rand(-2, 2), color: tint(rand(0, 0.55), [255, 236, 244])
+    // на светлом фоне бледные лепестки сливаются с ним — там они ближе к акценту
+    rot: rand(0, Math.PI * 2), spin: rand(-2, 2), color: tint(rand(0, palette(themeId.value).light ? 0.3 : 0.55), [255, 236, 244])
   })
 }
 
-function cloud (x: number): Cloud {
-  const size = rand(38, 90)
-  const puffs = Array.from({ length: 6 }, (_, i): [number, number, number] => [
-    (i - 2.5) * size * 0.42 + rand(-8, 8), rand(-size * 0.25, size * 0.1) - Math.sin((i / 5) * Math.PI) * size * 0.25, size * rand(0.35, 0.6)
-  ])
-  return { x, y: rand(height * 0.03, height * 0.45), size, speed: rand(10, 26), depth: rand(0.4, 1), puffs }
-}
-
-function bokeh (y: number): Particle {
-  return particle({ y, size: rand(14, 60), vy: -rand(6, 20), vx: rand(-6, 6), speed: rand(0.4, 1) })
+function flake (y: number): Particle {
+  const depth = rand(0.15, 1)
+  return particle({
+    y, depth, size: 0.8 + depth * 2.6, vy: 14 + depth * 46, speed: rand(0.5, 1.4),
+    color: tint(0.55, [120, 140, 170])
+  })
 }
 
 function bubble (y: number): Particle {
@@ -184,9 +173,7 @@ function bubble (y: number): Particle {
 function resize (): void {
   const canvas = canvasEl.value
   if (!canvas) return
-  // мягкие эффекты не требуют полного разрешения
-  const kind = effect.value
-  let scale = kind === 'clouds' ? 0.5 : Math.min(window.devicePixelRatio || 1, 1.5)
+  let scale = Math.min(window.devicePixelRatio || 1, 1.5)
   if (props.preview) {
     const box = canvas.getBoundingClientRect()
     scale = (window.devicePixelRatio || 1) / zoom
@@ -429,133 +416,26 @@ function drawFireflies (c: CanvasRenderingContext2D, dt: number): void {
   c.globalCompositeOperation = 'source-over'
 }
 
-/** мягкие пятна света (боке): поднимаются, толчок их сносит */
-function drawBokeh (c: CanvasRenderingContext2D, dt: number, colors: string[]): void {
-  extras.forEach((p, i) => {
-    drift(p, 0.35, dt)
-    p.x += (p.vx + Math.sin(time * p.speed + p.phase) * 8) * dt
-    p.y += p.vy * dt
-    wrap(p, p.size)
-    const a = 0.045 + 0.055 * (0.5 + 0.5 * Math.sin(time * p.speed * 1.3 + p.phase))
-    c.fillStyle = `rgba(${colors[i % colors.length]}, ${a})`
-    c.beginPath()
-    c.arc(p.x, p.y, p.size, 0, Math.PI * 2)
-    c.fill()
-  })
-}
-
-/** День: небо, солнце, облака (их толчок двигает слабо — они далеко), боке и птицы */
-function drawClouds (c: CanvasRenderingContext2D, dt: number): void {
-  // небо и солнце: на светлом фоне без них белые облака не видны
-  const skyFill = c.createLinearGradient(0, 0, 0, height * 0.75)
-  skyFill.addColorStop(0, 'rgba(110, 180, 230, 0.22)')
-  skyFill.addColorStop(1, 'rgba(110, 180, 230, 0)')
-  c.fillStyle = skyFill
-  c.fillRect(0, 0, width, height)
-  const pulse = 0.9 + 0.1 * Math.sin(time * 0.8)
-  const sun = c.createRadialGradient(width * 0.85, height * 0.08, 0, width * 0.85, height * 0.08, 320 * pulse)
-  sun.addColorStop(0, 'rgba(255, 214, 120, 0.4)')
-  sun.addColorStop(1, 'rgba(255, 214, 120, 0)')
-  c.fillStyle = sun
-  c.fillRect(0, 0, width, height)
-
-  drawBokeh(c, dt, [accentRgb(), '255, 200, 110', '110, 170, 230'])
-
-  for (const cl of clouds) {
-    cl.x += (cl.speed + sky.x * 0.2) * cl.depth * dt
-    cl.y += sky.y * 0.08 * cl.depth * dt
-    if (cl.x - cl.size * 2.5 > width) Object.assign(cl, cloud(-cl.size * 2.5))
-    else if (cl.x + cl.size * 2.5 < 0) Object.assign(cl, cloud(width + cl.size * 2.5))
-    // тень снизу, потом белые клубы
-    c.fillStyle = 'rgba(90, 120, 160, 0.1)'
-    for (const [dx, dy, r] of cl.puffs) {
-      c.beginPath()
-      c.arc(cl.x + dx, cl.y + dy + r * 0.22, r, 0, Math.PI * 2)
-      c.fill()
-    }
-    c.fillStyle = `rgba(255, 255, 255, ${0.55 + 0.35 * cl.depth})`
-    for (const [dx, dy, r] of cl.puffs) {
-      c.beginPath()
-      c.arc(cl.x + dx, cl.y + dy, r, 0, Math.PI * 2)
-      c.fill()
-    }
-  }
-
-  // время от времени пролетает стайка птиц
-  if (!flock && time > nextEvent) {
-    const n = Math.round(rand(3, 7))
-    flock = {
-      x: -80, y: rand(height * 0.08, height * 0.4), vx: rand(70, 110),
-      birds: Array.from({ length: n }, (_, i) => [-i * rand(18, 30), (i % 2 ? 1 : -1) * Math.ceil(i / 2) * rand(10, 18), rand(0, Math.PI * 2)])
-    }
-  }
-  if (flock) {
-    flock.x += flock.vx * dt
-    if (flock.x > width + 200) {
-      flock = null
-      nextEvent = time + rand(6, 14)
-      return
-    }
-    c.strokeStyle = 'rgba(40, 52, 70, 0.55)'
-    c.lineWidth = 1.6
-    c.lineCap = 'round'
-    for (const [dx, dy, ph] of flock.birds) {
-      const x = flock.x + dx
-      const y = flock.y + dy + Math.sin(time * 1.5 + ph) * 4
-      const wing = Math.sin(time * 9 + ph) * 5
-      c.beginPath()
-      c.moveTo(x - 8, y - wing)
-      c.quadraticCurveTo(x - 4, y - wing * 0.3 - 1, x, y)
-      c.quadraticCurveTo(x + 4, y - wing * 0.3 - 1, x + 8, y - wing)
-      c.stroke()
-    }
-  }
-}
-
-const BEAMS = [
-  { angle: 0.6, width: 0.05, alpha: 0.16 },
-  { angle: 0.76, width: 0.032, alpha: 0.12 },
-  { angle: 0.92, width: 0.06, alpha: 0.11 },
-  { angle: 1.1, width: 0.028, alpha: 0.09 }
-]
-
-/** Латте: косые солнечные лучи из угла и пылинки, которые в лучах заметнее; толчок качает лучи и сносит пыль */
-function drawSunbeams (c: CanvasRenderingContext2D, dt: number): void {
-  drawBokeh(c, dt, [accentRgb(), '210, 150, 90', '235, 195, 140'])
-  const ox = -width * 0.08
-  const oy = -height * 0.25
-  const len = Math.hypot(width, height) * 1.4
-  const sway = 0.03 * Math.sin(time * 0.17) + Math.max(-0.06, Math.min(0.06, sky.x * 0.00008))
-  const beams = BEAMS.map((b, i) => ({
-    angle: b.angle + sway + 0.015 * Math.sin(time * 0.23 + i * 1.7),
-    width: b.width * (1 + 0.15 * Math.sin(time * 0.31 + i)),
-    alpha: b.alpha * (0.8 + 0.2 * Math.sin(time * 0.5 + i * 2))
-  }))
-  for (const b of beams) {
-    const g = c.createLinearGradient(ox, oy, ox + Math.cos(b.angle) * len * 0.7, oy + Math.sin(b.angle) * len * 0.7)
-    g.addColorStop(0, `rgba(255, 190, 100, ${b.alpha})`)
-    g.addColorStop(1, 'rgba(255, 190, 100, 0)')
-    c.fillStyle = g
-    c.beginPath()
-    c.moveTo(ox, oy)
-    c.lineTo(ox + Math.cos(b.angle - b.width) * len, oy + Math.sin(b.angle - b.width) * len)
-    c.lineTo(ox + Math.cos(b.angle + b.width) * len, oy + Math.sin(b.angle + b.width) * len)
-    c.closePath()
-    c.fill()
-  }
+/** Снег: хлопья падают и покачиваются, ближние крупнее и быстрее; толчок — ветер */
+function drawSnow (c: CanvasRenderingContext2D, dt: number): void {
   for (const p of particles) {
-    p.vx = Math.max(-10, Math.min(10, p.vx + rand(-10, 10) * dt))
-    p.vy = Math.max(-6, Math.min(10, p.vy + rand(-10, 10) * dt))
-    drift(p, 0.6, dt)
-    p.x += p.vx * dt
+    drift(p, 0.7, dt)
     p.y += p.vy * dt
-    wrap(p, 4)
-    // в луче пылинка светится
-    const a = Math.atan2(p.y - oy, p.x - ox)
-    let lit = 0
-    for (const b of beams) lit = Math.max(lit, 1 - Math.abs(a - b.angle) / b.width)
-    const alpha = (0.1 + 0.6 * lit) * (0.6 + 0.4 * Math.sin(time * p.speed * 2 + p.phase))
-    c.fillStyle = `rgba(175, 110, 45, ${alpha})`
+    p.x += Math.sin(time * p.speed + p.phase) * 14 * p.depth * dt
+    if (p.y > height + 10) Object.assign(p, flake(-10))
+    else if (outside(p, 20)) {
+      Object.assign(p, flake(rand(0, height)))
+      respawnAtEdge(p)
+    }
+    // на светлом фоне белый снег не виден: хлопья голубовато-серые, ближние размыты ореолом
+    const a = 0.22 + 0.5 * p.depth
+    if (p.depth > 0.85) {
+      c.fillStyle = `rgba(${p.color}, ${a * 0.25})`
+      c.beginPath()
+      c.arc(p.x, p.y, p.size * 2.2, 0, Math.PI * 2)
+      c.fill()
+    }
+    c.fillStyle = `rgba(${p.color}, ${a})`
     c.beginPath()
     c.arc(p.x, p.y, p.size, 0, Math.PI * 2)
     c.fill()
@@ -699,9 +579,8 @@ function draw (dt: number): void {
     case 'dusk': drawDusk(c, dt); break
     case 'petals': drawPetals(c, dt); break
     case 'fireflies': drawFireflies(c, dt); break
-    case 'clouds': drawClouds(c, dt); break
+    case 'snow': drawSnow(c, dt); break
     case 'ocean': drawOcean(c, dt); break
-    case 'sunbeams': drawSunbeams(c, dt); break
   }
   if (!props.preview) eraseUnderCover(c)
 }

@@ -19,9 +19,9 @@ export interface Palette {
   light?: { text: string, text2: string, text3: string, fg: string, warm: string, warmInk: string }
 }
 
-export type ThemeEffect = 'stars' | 'dusk' | 'petals' | 'fireflies' | 'ocean' | 'clouds' | 'sunbeams'
+export type ThemeEffect = 'stars' | 'dusk' | 'petals' | 'fireflies' | 'ocean' | 'snow'
 
-export type ThemeId = 'night' | 'amoled' | 'twilight' | 'sakura' | 'matcha' | 'ocean' | 'day' | 'latte'
+export type ThemeId = 'night' | 'amoled' | 'twilight' | 'sakura' | 'matcha' | 'ocean' | 'snow' | 'hanami'
 
 // цвета текста тёмных тем (как в main.scss)
 const DARK_TEXT = { text: '#f5f6f8', text2: '#b9bcc6', text3: '#8e929d', fg: '255, 255, 255', warm: '#ffb547', warmInk: '#2a1800' }
@@ -59,21 +59,25 @@ export const THEMES: Palette[] = [
   },
   // светлые: --text-3 даёт контраст ≥ 4,5:1 на surface2
   {
-    id: 'day', title: 'День',
-    bg: '#f2f3f6', surface: '#ffffff', surface2: '#e9ebf0', surface3: '#dfe2e8',
-    accent: '#0a8891', accentInk: '#ffffff', glass: '255, 255, 255', effect: 'clouds',
-    light: { text: '#14161b', text2: '#454a55', text3: '#5c616d', fg: '20, 22, 28', warm: '#a95a00', warmInk: '#fff7ec' }
+    id: 'snow', title: 'Снег',
+    bg: '#f4f7fb', surface: '#ffffff', surface2: '#e8eef6', surface3: '#dde5f0',
+    accent: '#2563eb', accentInk: '#ffffff', glass: '255, 255, 255', effect: 'snow',
+    light: { text: '#141a26', text2: '#465065', text3: '#5a6478', fg: '20, 26, 38', warm: '#a95a00', warmInk: '#fff7ec' }
   },
   {
-    id: 'latte', title: 'Латте',
-    bg: '#f5efe7', surface: '#fffaf4', surface2: '#ede4d8', surface3: '#e3d8ca',
-    accent: '#b0532b', accentInk: '#ffffff', glass: '255, 250, 244', effect: 'sunbeams',
-    light: { text: '#231a14', text2: '#55483e', text3: '#6a5d53', fg: '35, 26, 20', warm: '#a05400', warmInk: '#fff7ec' }
+    id: 'hanami', title: 'Ханами',
+    bg: '#fbf4f6', surface: '#ffffff', surface2: '#f4e6eb', surface3: '#ecd9e0',
+    accent: '#c2185b', accentInk: '#ffffff', glass: '255, 252, 253', effect: 'petals',
+    light: { text: '#24141a', text2: '#5a3f49', text3: '#6e5560', fg: '36, 20, 26', warm: '#a95a00', warmInk: '#fff7ec' }
   }
 ]
 
+/** светлые темы, которые заменили новыми: у кого они выбраны, получают замену */
+const RENAMED: Record<string, ThemeId> = { day: 'snow', latte: 'hanami' }
+
 export function palette (id: string | undefined): Palette {
-  return THEMES.find(t => t.id === id) ?? THEMES[0]!
+  const real = id && RENAMED[id] ? RENAMED[id] : id
+  return THEMES.find(t => t.id === real) ?? THEMES[0]!
 }
 
 function rgb (hex: string): string {

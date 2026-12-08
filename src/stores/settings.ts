@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { reactive, watch } from 'vue'
 import { setTheme } from '@/plugins/vuetify'
 import { readJson, writeJson } from '@/utils/storage'
-import type { ThemeId } from '@/utils/themes'
+import { palette, type ThemeId } from '@/utils/themes'
 
 const KEY = 'settings'
 
@@ -39,6 +39,8 @@ const defaults: Settings = {
 export const useSettingsStore = defineStore('settings', () => {
   const settings = reactive<Settings>({ ...defaults, ...readJson<Partial<Settings>>(KEY, {}) })
   watch(settings, value => writeJson(KEY, value), { deep: true })
+  // старые id тем («День», «Латте») — на их замену; после watch, чтобы замена сохранилась
+  settings.theme = palette(settings.theme).id
   // начальную тему ставит plugins/vuetify.ts до mount, здесь только смена
   watch(() => settings.theme, setTheme)
   return { settings }

@@ -66,7 +66,8 @@ onBeforeUnmount(removeAfterEach)
   height: calc(var(--bar-height) * 2);
   z-index: -1;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(6, 7, 10, 0.78), rgba(6, 7, 10, 0));
+  /* цветом фона темы: на тёмных — затемнение, на светлых — светлая вуаль под тёмными значками */
+  background: linear-gradient(180deg, rgba(var(--bg-rgb), 0.78), rgba(var(--bg-rgb), 0));
   transition: background 0.2s, height 0.2s;
 }
 
