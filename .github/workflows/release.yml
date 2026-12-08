@@ -61,7 +61,7 @@ jobs:
             echo "## Изменения"
             echo
             if [ -n "$prev" ]; then
-              changes=$(git log --no-merges --reverse --format='- %s' "$prev..$TAG" | grep -v '^- release:' || true)
+              changes=$(git log --no-merges --reverse --format='- %s' "$prev..$TAG" | grep -Ev '^- (release|CI):' || true)
             else
               changes=""
             fi
