@@ -68,8 +68,10 @@ let time = 0
 /** Скорость «неба», px/с: tx — куда толкнули (затухает), x — сглаженная, ею и двигаем */
 const sky = { x: 0, y: 0, tx: 0, ty: 0 }
 const SKY_MAX = 600
-/** полёт вперёд у звёзд: доля расстояния от центра в секунду */
-const STAR_WARP = 0.14
+/** полёт вперёд у звёзд: на сколько глубины (дальняя звезда — 1) приближаются за секунду */
+const STAR_SPEED = 0.07
+/** ближе этой глубины звезда пролетела мимо — рождается заново вдали */
+const STAR_NEAR = 0.12
 const PAD = 40
 const pointer = { x: 0, y: 0, known: false }
 const lastScroll = new WeakMap<Element, number>()
@@ -113,13 +115,9 @@ function seed (): void {
   nextEvent = time + 2
   sky.x = sky.y = sky.tx = sky.ty = 0
   if (kind === 'stars') {
-    particles = Array.from({ length: count(4500, 320) }, () => particle({
-      depth: rand(0.2, 1), speed: rand(0.6, 2), color: '255, 255, 255'
-    }))
+    particles = Array.from({ length: count(4500, 320) }, () => star(rand(STAR_NEAR, 1)))
   } else if (kind === 'dusk') {
-    particles = Array.from({ length: count(7000, 220) }, () => particle({
-      depth: rand(0.2, 1), speed: rand(0.6, 2), color: '255, 255, 255'
-    }))
+    particles = Array.from({ length: count(7000, 220) }, () => star(rand(STAR_NEAR, 1)))
   } else if (kind === 'petals') {
     particles = Array.from({ length: count(15000, 90) }, () => petal(rand(-20, height)))
   } else if (kind === 'fireflies') {
@@ -220,29 +218,75 @@ function respawnAtEdge (p: Particle): void {
 }
 
 /**
- * Звёзды: в покое полёт вперёд — звёзды разлетаются от центра, ускоряясь и вырастая к краям;
- * толчок мыши плавно уводит «камеру» в сторону, звёзды вытягиваются в штрихи
+ * Звезда в пространстве: x, y — смещение от центра экрана на глубине 1, depth — глубина (1 — далеко).
+ * На экране она в центре + x / depth, поэтому разбросана по всему экрану равномерно
  */
-function drawStars (c: CanvasRenderingContext2D, dt: number, warp = STAR_WARP, horizon = false): void {
+function star (depth: number): Particle {
+  return particle({
+    x: rand(-width / 2 - PAD, width / 2 + PAD) * depth,
+    y: rand(-height / 2 - PAD, height / 2 + PAD) * depth,
+    depth, speed: rand(0.6, 2), color: '255, 255, 255'
+  })
+}
+
+/**
+ * Входит ли звезда с края: сдвиг тянет внутрь со скоростью inward, разлёт от центра — наружу с outward.
+ * Чем медленнее она входит, тем дольше задерживается у края, поэтому и входит реже — плотность у краёв как в центре
+ */
+function enters (inward: number, outward: number): boolean {
+  return inward > outward && Math.random() < (inward - outward) / (inward + outward)
+}
+
+/**
+ * Звезду унесло за край сдвигом камеры — она заходит с противоположного края, иначе там, откуда едет небо,
+ * звёзд становится меньше. Только если там сдвиг пересиливает разлёт от центра, иначе звезда бы застряла у края
+ */
+function reenterStar (p: Particle, sx: number, sy: number, speed: number): boolean {
   const cx = width / 2
   const cy = height / 2
-  const reach = Math.hypot(cx, cy)
+  const depth = rand(0.4, 1)
+  const pan = 0.25 + 0.75 * (1 - depth)
+  const outX = sx < -PAD ? -1 : sx > width + PAD ? 1 : 0
+  const outY = sy < -PAD ? -1 : sy > height + PAD ? 1 : 0
+  if (outX !== 0 && Math.sign(sky.x) === outX) {
+    const nx = outX > 0 ? -PAD : width + PAD
+    if (!enters(Math.abs(sky.x) * pan, Math.abs(nx - cx) * speed / depth)) return false
+    Object.assign(p, star(depth), { x: (nx - cx) * depth })
+    return true
+  }
+  if (outY !== 0 && Math.sign(sky.y) === outY) {
+    const ny = outY > 0 ? -PAD : height + PAD
+    if (!enters(Math.abs(sky.y) * pan, Math.abs(ny - cy) * speed / depth)) return false
+    Object.assign(p, star(depth), { y: (ny - cy) * depth })
+    return true
+  }
+  return false
+}
+
+/**
+ * Звёзды: полёт вперёд, как в rymd — звёзды рождаются вдали по всему небу и летят навстречу, вырастая;
+ * толчок мыши сдвигает «камеру», ближние звёзды уходят в сторону быстрее дальних
+ */
+function drawStars (c: CanvasRenderingContext2D, dt: number, speed = STAR_SPEED, horizon = false): void {
+  const cx = width / 2
+  const cy = height / 2
   c.lineCap = 'round'
   for (const p of particles) {
-    // скорость полёта пропорциональна расстоянию от центра: так выглядит движение вперёд
-    const wx = (p.x - cx) * warp * p.depth
-    const wy = (p.y - cy) * warp * p.depth
-    const vx = sky.x * p.depth + wx
-    const vy = sky.y * p.depth + wy
-    p.x += vx * dt
-    p.y += vy * dt
-    if (outside(p, PAD)) {
-      p.depth = rand(0.2, 1)
-      respawnAtEdge(p)
+    p.depth -= speed * dt
+    const near = 1 - p.depth
+    // сдвиг камеры: дальние звёзды едут на четверть скорости неба, ближние — почти с ней
+    const pan = (0.25 + 0.75 * near) * p.depth * dt
+    p.x += sky.x * pan
+    p.y += sky.y * pan
+    const sx = cx + p.x / p.depth
+    const sy = cy + p.y / p.depth
+    if (p.depth < STAR_NEAR || sx < -PAD || sx > width + PAD || sy < -PAD || sy > height + PAD) {
+      if (p.depth < STAR_NEAR || !reenterStar(p, sx, sy, speed)) Object.assign(p, star(rand(0.85, 1)))
+      continue
     }
-    // хвост только от полёта вперёд и не длиннее 6 px: от мыши звёзды плывут точками, а не растягиваются в черты
-    let tx = -wx * 0.06
-    let ty = -wy * 0.06
+    // хвост — путь полёта за ~60 мс, не длиннее 6 px; от мыши звёзды плывут точками
+    let tx = -(sx - cx) * speed / p.depth * 0.06
+    let ty = -(sy - cy) * speed / p.depth * 0.06
     const tail = Math.hypot(tx, ty)
     if (tail > 6) {
       tx *= 6 / tail
@@ -251,16 +295,17 @@ function drawStars (c: CanvasRenderingContext2D, dt: number, warp = STAR_WARP, h
       tx = 0.5
       ty = 0.5
     }
-    const near = 0.6 + 0.9 * Math.min(1, Math.hypot(p.x - cx, p.y - cy) / reach)
     const tw = 0.5 + 0.5 * Math.sin(time * p.speed + p.phase)
+    // новая звезда вдали проступает постепенно, а не вспыхивает
+    const appear = Math.min(1, (1.02 - p.depth) * 7)
     // в сумерках у горизонта звёзд ещё не видно
-    const fade = horizon ? Math.min(1, Math.max(0, (height * 0.92 - p.y) / (height * 0.5))) : 1
+    const fade = horizon ? Math.min(1, Math.max(0, (height * 0.92 - sy) / (height * 0.5))) : 1
     if (fade <= 0) continue
-    c.strokeStyle = `rgba(${p.color}, ${(0.45 + 0.55 * tw) * fade})`
-    c.lineWidth = 1.6 * p.depth * near
+    c.strokeStyle = `rgba(${p.color}, ${(0.45 + 0.55 * tw) * (0.55 + 0.45 * near) * appear * fade})`
+    c.lineWidth = 0.5 + 1.8 * near
     c.beginPath()
-    c.moveTo(p.x, p.y)
-    c.lineTo(p.x + tx, p.y + ty)
+    c.moveTo(sx, sy)
+    c.lineTo(sx + tx, sy + ty)
     c.stroke()
   }
 }
@@ -281,7 +326,7 @@ function drawDusk (c: CanvasRenderingContext2D, dt: number): void {
   sun.addColorStop(1, 'rgba(255, 170, 120, 0)')
   c.fillStyle = sun
   c.fillRect(0, 0, width, height)
-  drawStars(c, dt, STAR_WARP * 0.4, true)
+  drawStars(c, dt, STAR_SPEED * 0.4, true)
 }
 
 /** Лепестки: ветер порывами, толчок подхватывает их и раскручивает */

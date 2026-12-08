@@ -71,8 +71,8 @@
           </div>
           <div class="row">
             <label for="set-themeMotion" class="row-text">
-              <span class="row-title">Фон откликается на мышь</span>
-              <span class="row-sub">Звёзды, лепестки, пузырьки и остальной фон темы сдвигаются, когда водите мышью, касаетесь экрана или прокручиваете страницу.</span>
+              <span class="row-title">Интерактивный фон</span>
+              <span class="row-sub">Фон темы откликается на мышь, касания и прокрутку.</span>
             </label>
             <toggle-switch id="set-themeMotion" v-model="settings.themeMotion" />
           </div>
