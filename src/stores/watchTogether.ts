@@ -19,6 +19,11 @@ const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const RETRY_DELAYS = [1000, 2000, 5000, 10000, 30000]
 // шлюз закрывает соединение после 10 минут тишины
 const PING_MS = 4 * 60 * 1000
+// в комнате проверяем связь чаще: зритель только принимает и иначе не заметит, что соединение умерло
+const ROOM_PING_MS = 60 * 1000
+// столько ждём ответа на проверку, потом считаем соединение мёртвым
+const PROBE_MS = 8000
+const REJOIN_GAP_MS = 5000
 // столько сервер держит роль за пропавшим лидером; потом напоминаем о себе, чтобы роль перешла
 const LEADER_GRACE_MS = 31000
 const CLIENT_KEY = 'together.client'
@@ -169,6 +174,10 @@ export const useWatchTogetherStore = defineStore('watchTogether', () => {
   let pingTimer: number | undefined
   let graceTimer: number | undefined
   let noticeTimer: number | undefined
+  let probeTimer: number | undefined
+  /** когда сервер последний раз что-то прислал */
+  let lastHeard = 0
+  let lastRejoin = 0
   let lastReaction = 0
   let bufferSent = false
   let activity: Activity | null = null
@@ -324,8 +333,21 @@ export const useWatchTogetherStore = defineStore('watchTogether', () => {
       case 'error':
         if (FRIEND_ERRORS[message.code]) notice(FRIEND_ERRORS[message.code])
         else if (message.code === 'full') error.value = 'В комнате уже 8 человек'
-        else if (message.code !== 'not-leader' && message.code !== 'not-joined') error.value = 'Ошибка комнаты'
+        else if (!['not-leader', 'not-joined', 'no-auth'].includes(message.code)) error.value = 'Ошибка комнаты'
         if (message.code === 'full' || message.code === 'bad-room') leave()
+        // сервер не достучался до нас, пока телефон спал, и забыл соединение (no-auth) или убрал из комнаты
+        // (not-joined), а мы всё ещё в ней: представляемся и входим заново
+        if ((message.code === 'not-joined' || message.code === 'no-auth') && Date.now() - lastRejoin > REJOIN_GAP_MS) {
+          lastRejoin = Date.now()
+          if (message.code === 'no-auth') {
+            send({ t: 'auth', client: me, name: displayName.value, share: share.value })
+            if (activity) send({ t: 'activity', activity })
+          }
+          if (room.value) {
+            joined.value = false
+            send({ t: 'join', room: room.value, client: me, name: displayName.value })
+          }
+        }
         break
       case 'hello': {
         const state = player.value?.snapshot()
@@ -373,24 +395,56 @@ export const useWatchTogetherStore = defineStore('watchTogether', () => {
       if (activity) send({ t: 'activity', activity })
       if (room.value) send({ t: 'join', room: room.value, client: me, name: displayName.value })
       window.clearInterval(pingTimer)
-      pingTimer = window.setInterval(() => send({ t: 'ping' }), PING_MS)
+      pingTimer = window.setInterval(() => {
+        if (active.value || Date.now() - lastSent >= PING_MS) probe()
+      }, ROOM_PING_MS)
     }
     ws.onmessage = event => {
-      if (socket === ws && typeof event.data === 'string') onMessage(event.data)
+      if (socket !== ws) return
+      lastHeard = Date.now()
+      if (typeof event.data === 'string') onMessage(event.data)
     }
     // шлюз сам рвёт соединение раз в час и после тишины, поэтому переподключаемся молча; роль лидера сохранится
-    ws.onclose = () => {
-      if (socket !== ws) return
-      socket = null
-      // недоотправленное относилось к старому соединению; после переподключения auth и join уйдут заново
-      outbox = []
-      online.value = false
-      joined.value = false
-      window.clearInterval(pingTimer)
-      const delay = RETRY_DELAYS[Math.min(attempt, RETRY_DELAYS.length - 1)]
-      attempt++
-      retryTimer = window.setTimeout(connect, delay)
+    ws.onclose = () => lost(ws)
+  }
+
+  function lost (ws: WebSocket): void {
+    if (socket !== ws) return
+    socket = null
+    // недоотправленное относилось к старому соединению; после переподключения auth и join уйдут заново
+    outbox = []
+    online.value = false
+    joined.value = false
+    window.clearInterval(pingTimer)
+    window.clearTimeout(probeTimer)
+    const delay = RETRY_DELAYS[Math.min(attempt, RETRY_DELAYS.length - 1)]
+    attempt++
+    retryTimer = window.setTimeout(connect, delay)
+  }
+
+  /**
+   * Проверить связь. Телефон, вернувшийся из фона, держит сокет «открытым», хотя шлюз его давно закрыл:
+   * сообщения уходят в никуда, и комната будто выкинула. Нет ответа за PROBE_MS — переподключаемся
+   */
+  function probe (): void {
+    if (!started) return
+    if (!socket) {
+      // ждём повтора, возможно, до 30 с: раз приложение снова на экране, пробуем сразу
+      attempt = 0
+      connect()
+      return
     }
+    if (socket.readyState !== WebSocket.OPEN) return
+    const ws = socket
+    const asked = Date.now()
+    // в комнате сервер заодно сверит, что мы в ней числимся
+    send(joined.value && room.value ? { t: 'ping', room: room.value } : { t: 'ping' })
+    window.clearTimeout(probeTimer)
+    probeTimer = window.setTimeout(() => {
+      if (socket !== ws || lastHeard >= asked) return
+      lost(ws)
+      ws.close()
+    }, PROBE_MS)
   }
 
   /** Подключиться при запуске приложения: друзья видят, что вы в сети; вернуться в прошлую комнату */
@@ -400,6 +454,10 @@ export const useWatchTogetherStore = defineStore('watchTogether', () => {
     const saved = localStorage.getItem(ROOM_KEY)
     if (saved && normalizeRoom(saved).length === 6) room.value = normalizeRoom(saved)
     connect()
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') probe()
+    })
+    window.addEventListener('online', probe)
   }
 
   function enter (code: string): void {

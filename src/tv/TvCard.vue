@@ -1,5 +1,5 @@
 <template>
-  <router-link class="tv-card" :to="{ name: 'release', params: { id: release.id } }" :aria-label="release.name.main">
+  <router-link class="tv-card" :to="to ?? { name: 'release', params: { id: release.id } }" :aria-label="release.name.main">
     <div class="poster">
       <img v-if="poster" class="img" :src="poster" alt="" loading="lazy" decoding="async">
       <span v-if="badge" class="badge badge--sm" :class="badgeWarm ? 'badge--warm' : 'badge--accent'">{{ badge }}</span>
@@ -14,6 +14,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 import { mediaUrl } from '@/api/http'
 import type { Release } from '@/api/types'
 import { useEpisodeIndexStore } from '@/stores/episodeIndex'
@@ -23,6 +24,8 @@ const props = defineProps<{
   /** Плашка поверх постера (из расписания: «Серия 5 сегодня») */
   note?: string | null
   noteWarm?: boolean
+  /** куда ведёт карточка, по умолчанию — страница тайтла */
+  to?: RouteLocationRaw
 }>()
 
 const index = useEpisodeIndexStore()

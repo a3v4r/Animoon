@@ -17,6 +17,7 @@
       <home-hero v-model="heroIndex" :items="heroItems" />
 
       <div class="content">
+        <continue-shelf class="continue" />
         <release-shelf
           :more-to="{ name: 'catalog' }"
           :releases="shelfReleases"
@@ -33,6 +34,7 @@
 import { computed, onActivated, onDeactivated, onMounted, ref } from 'vue'
 import { getLatest } from '@/api/releases'
 import type { Release, ScheduleItem } from '@/api/types'
+import ContinueShelf from '@/components/home/ContinueShelf.vue'
 import HomeHero, { type HeroItem } from '@/components/home/HomeHero.vue'
 import ReleaseShelf from '@/components/home/ReleaseShelf.vue'
 import TodayStrip from '@/components/home/TodayStrip.vue'
@@ -180,6 +182,10 @@ onDeactivated(() => {
   position: relative;
   padding: 0 var(--page-x);
   margin-top: -24px;
+}
+
+.continue {
+  margin-bottom: 24px;
 }
 
 .today {

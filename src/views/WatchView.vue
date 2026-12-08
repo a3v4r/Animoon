@@ -267,6 +267,7 @@ import EpisodeList from '@/components/player/EpisodeList.vue'
 import SeekBar, { type SeekMark } from '@/components/player/SeekBar.vue'
 import WindowControls from '@/components/shell/WindowControls.vue'
 import TogetherRoom from '@/components/together/TogetherRoom.vue'
+import { useHistoryStore } from '@/stores/history'
 import { type Quality, usePlayerStore } from '@/stores/player'
 import { useProgressStore } from '@/stores/progress'
 import { useReleasesStore } from '@/stores/releases'
@@ -293,6 +294,7 @@ const router = useRouter()
 const player = usePlayerStore()
 const releases = useReleasesStore()
 const progress = useProgressStore()
+const history = useHistoryStore()
 const { settings } = useSettingsStore()
 
 const videoEl = ref<HTMLVideoElement | null>(null)
@@ -312,7 +314,8 @@ const rateMenu = ref(false)
 const qualityMenu = ref(false)
 const chromeHover = ref(false)
 const sideOpen = ref(false)
-const holdUi = computed(() => chromeHover.value || rateMenu.value || qualityMenu.value || listOpen.value || sideOpen.value || reactMenu.value)
+// на телефоне тап по кнопке даёт mouseenter без mouseleave: наведение там не держит панель, иначе она не спрячется
+const holdUi = computed(() => (chromeHover.value && !touch) || rateMenu.value || qualityMenu.value || listOpen.value || sideOpen.value || reactMenu.value)
 
 // после автопропуска кнопка остаётся, если вернулись назад в опенинг
 const autoSkipped = ref(false)
@@ -636,6 +639,8 @@ function applyRemote (message: StateMessage): void {
 function onPlay (): void {
   sync()
   share('play')
+  // после паузы панель видна; с продолжением (своим или от комнаты) снова прячем её через 3 с
+  wake()
 }
 
 function onRateChange (): void {
@@ -666,7 +671,10 @@ function saveProgress (): void {
   const e = episode.value
   const v = videoEl.value
   if (!e || !v || v.currentTime < 1) return
-  progress.save(e.id, v.currentTime, Number.isFinite(v.duration) ? v.duration : e.duration, ending.value?.start)
+  const duration = Number.isFinite(v.duration) ? v.duration : e.duration
+  progress.save(e.id, v.currentTime, duration, ending.value?.start)
+  // «Продолжить просмотр» на главной: где остановились, в том числе в комнате «Вместе»
+  if (release.value) history.record(release.value, e, v.currentTime, duration ?? 0, progress.get(e.id)?.watched ?? false, next.value)
   lastSaved = Date.now()
 }
 

@@ -25,7 +25,15 @@
 
       <div class="rows">
         <tv-row v-if="continueList.length" title="Продолжить просмотр">
-          <tv-card v-for="(r, i) in continueList" :key="r.id" :release="r" :data-tv-autofocus="i === 0 || undefined" @focus="show(r)" />
+          <tv-card
+            v-for="(r, i) in continueList"
+            :key="r.id"
+            :release="r"
+            :to="resumeTo(r)"
+            :note="resumeNote(r)"
+            :data-tv-autofocus="i === 0 || undefined"
+            @focus="show(r)"
+          />
         </tv-row>
         <tv-row title="Новые серии">
           <tv-card v-for="(r, i) in fresh" :key="r.id" :release="r" :data-tv-autofocus="(!continueList.length && i === 0) || undefined" @focus="show(r)" />
@@ -51,12 +59,15 @@
 
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, onMounted, ref, watch } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 import { getFavorites } from '@/api/account'
 import { mediaUrl } from '@/api/http'
 import { getLatest } from '@/api/releases'
 import type { Release, ScheduleItem } from '@/api/types'
 import { useAccountStore } from '@/stores/account'
 import { useEpisodeIndexStore } from '@/stores/episodeIndex'
+import { type HistoryEntry, useHistoryStore } from '@/stores/history'
+import { useReleasesStore } from '@/stores/releases'
 import { useScheduleStore, weekday } from '@/stores/schedule'
 import TvCard from '../TvCard.vue'
 import TvRow from '../TvRow.vue'
@@ -64,12 +75,17 @@ import TvRow from '../TvRow.vue'
 defineOptions({ name: 'TvHome' })
 
 const STALE_MS = 10 * 60 * 1000
+const RECENT = 12
 
 const account = useAccountStore()
 const index = useEpisodeIndexStore()
 const schedule = useScheduleStore()
+const history = useHistoryStore()
+const releases = useReleasesStore()
 
 const latest = ref<Release[]>([])
+/** что смотрели на этом устройстве, свежее сверху: карточки релизов из истории */
+const recent = ref<Release[]>([])
 const favorites = ref<Release[]>([])
 const loading = ref(false)
 const error = ref('')
@@ -80,14 +96,38 @@ function inProgress (release: Release): boolean {
   return p.watched > 0 && (p.released == null || p.watched < p.released)
 }
 
+const entryOf = computed(() => new Map<number, HistoryEntry>(history.items.map(e => [e.release, e])))
+
+// сначала история этого устройства, за ней начатые с других устройств (по синхронизированному прогрессу)
 const continueList = computed(() => {
   const seen = new Set<number>()
-  return [...latest.value, ...favorites.value].filter(r => {
-    if (seen.has(r.id) || !inProgress(r)) return false
+  return [...recent.value, ...latest.value.filter(inProgress), ...favorites.value.filter(inProgress)].filter(r => {
+    if (seen.has(r.id)) return false
     seen.add(r.id)
     return true
   })
 })
+
+// карточка из истории сразу включает серию с места, остальные ведут на страницу тайтла
+function resumeTo (release: Release): RouteLocationRaw | undefined {
+  const entry = entryOf.value.get(release.id)
+  return entry ? { name: 'watch', params: { id: entry.release, ordinal: entry.ordinal } } : undefined
+}
+
+function resumeNote (release: Release): string | null {
+  const entry = entryOf.value.get(release.id)
+  return entry ? `Серия ${entry.ordinal}` : null
+}
+
+async function fetchRecent (): Promise<Release[]> {
+  const ids = history.items.slice(0, RECENT).map(e => e.release)
+  const list = await Promise.all(ids.map(id => releases.load(id).catch(() => null)))
+  return list.filter((r): r is NonNullable<typeof r> => r != null)
+}
+
+async function loadRecent (): Promise<void> {
+  recent.value = await fetchRecent()
+}
 
 const fresh = computed(() => {
   const started = new Set(continueList.value.map(r => r.id))
@@ -133,13 +173,16 @@ async function load (): Promise<void> {
   error.value = ''
   try {
     await account.whenReady()
-    const [page, favs] = await Promise.all([
+    // история вместе с лентой: иначе автофокус успеет встать в «Новые серии», пока «Продолжить» ещё не появился
+    const [page, favs, mine] = await Promise.all([
       getLatest(1, 30),
       account.isAuthorized ? getFavorites(1, 20).then(p => p.data).catch(() => [] as Release[]) : Promise.resolve([] as Release[]),
+      fetchRecent(),
       schedule.load().catch(() => [] as ScheduleItem[])
     ])
     latest.value = page.data
     favorites.value = favs
+    recent.value = mine
     loadedAt = Date.now()
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
@@ -154,6 +197,8 @@ watch(() => account.isAuthorized, () => { void load() })
 onMounted(load)
 onActivated(() => {
   if (loadedAt && Date.now() - loadedAt > STALE_MS) void load()
+  // вернулись из плеера: история поменялась
+  else if (loadedAt) void loadRecent()
 })
 onDeactivated(() => window.clearTimeout(showTimer))
 </script>

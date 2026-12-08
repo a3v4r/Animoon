@@ -10,7 +10,8 @@
 //                        и записи id = 'code:XXXXXXXX' → client для поиска по коду
 //   rooms (room, id) — участники: id = client (постоянный id приложения, переживает переподключение), conn, name, at;
 //                      и служебная запись id = '~meta': leader, leaderGoneAt, chat (JSON последних сообщений),
-//                      pausers (кому лидер разрешил паузу) и pauseAll (пауза разрешена всем)
+//                      pausers (кому лидер разрешил паузу), pauseAll (пауза разрешена всем) и prev (лидер, у которого роль
+//                      забрали, пока он был без связи: вернётся — получит её обратно)
 
 const DOCAPI = process.env.DOCAPI_ENDPOINT
 const SEND_URL = id =>
@@ -246,7 +247,7 @@ async function load (token, room) {
     ExpressionAttributeValues: { ':r': S(room) }
   })
   const members = []
-  let meta = { leader: null, leaderGoneAt: 0, chat: [], pausers: [], pauseAll: false }
+  let meta = { leader: null, leaderGoneAt: 0, chat: [], pausers: [], pauseAll: false, prev: '' }
   for (const item of Items) {
     if (item.id.S === META) {
       meta = {
@@ -254,7 +255,8 @@ async function load (token, room) {
         leaderGoneAt: Number(item.leaderGoneAt?.N ?? 0),
         chat: JSON.parse(item.chat?.S ?? '[]'),
         pausers: JSON.parse(item.pausers?.S ?? '[]'),
-        pauseAll: item.pauseAll?.BOOL ?? false
+        pauseAll: item.pauseAll?.BOOL ?? false,
+        prev: item.prev?.S ?? ''
       }
     } else if (item.conn) {
       // строки без conn остались от первой версии протокола, их пропускаем
@@ -275,7 +277,8 @@ function saveMeta (token, room, meta) {
       leaderGoneAt: N(meta.leaderGoneAt || 0),
       chat: S(JSON.stringify(meta.chat.slice(-CHAT_HISTORY))),
       pausers: S(JSON.stringify(meta.pausers ?? [])),
-      pauseAll: { BOOL: !!meta.pauseAll }
+      pauseAll: { BOOL: !!meta.pauseAll },
+      prev: S(meta.prev ?? '')
     }
   })
 }
@@ -329,6 +332,8 @@ function fixLeader (members, meta, now) {
     return
   }
   if (meta.leader && meta.leaderGoneAt && now - meta.leaderGoneAt < LEADER_GRACE_MS) return
+  // пропал без связи (телефон уснул, сменилась сеть): запоминаем, чтобы вернуть роль, когда он вернётся
+  if (meta.leader && meta.leaderGoneAt) meta.prev = meta.leader
   meta.leader = members[0]?.client ?? null
   meta.leaderGoneAt = 0
 }
@@ -350,6 +355,12 @@ async function join (token, conn, room, client, name) {
   ])
   const list = existing ? members.map(m => (m.client === client ? member : m)) : [...members, member]
   if (!meta.leader) meta.leader = client
+  // роль ушла, пока лидер был без связи, и никто её с тех пор не передавал: возвращаем
+  if (meta.prev === client) {
+    meta.leader = client
+    meta.leaderGoneAt = 0
+    meta.prev = ''
+  }
   fixLeader(list, meta, now)
   await saveMeta(token, room, meta)
   const alive = await broadcast(token, room, list, roster(list, meta), client)
@@ -416,7 +427,14 @@ async function handler (event, context) {
   } catch {
     return reply({ t: 'error', code: 'bad-json' })
   }
-  if (message?.t === 'ping') return reply({ t: 'pong' })
+  if (message?.t === 'ping') {
+    // с кодом комнаты ping заодно проверяет, что сервер нас не забыл: шлюз мог закрыть соединение, пока телефон спал
+    if (!message.room) return reply({ t: 'pong' })
+    const info = await connection(token, conn)
+    if (!info?.client) return reply({ t: 'error', code: 'no-auth' })
+    if (info.room !== message.room) return reply({ t: 'error', code: 'not-joined' })
+    return reply({ t: 'pong' })
+  }
 
   // приложение подключилось: профиль, код друга, список друзей и заявок
   if (message?.t === 'auth') {
@@ -502,6 +520,7 @@ async function handler (event, context) {
       if (!target) return reply({ t: 'error', code: 'no-member' })
       meta.leader = target.client
       meta.leaderGoneAt = 0
+      meta.prev = ''
       await saveMeta(token, room, meta)
       await broadcast(token, room, members, roster(members, meta), client)
       return reply(roster(members, meta))

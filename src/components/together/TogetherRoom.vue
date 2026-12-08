@@ -75,7 +75,7 @@
             :title="together.pausers.includes(member.client) ? `Запретить паузу: ${member.name}` : `Разрешить паузу: ${member.name}`"
             @click="together.setPausePermission(member.client, !together.pausers.includes(member.client))"
           >
-            <v-icon icon="mdi-play-pause" size="16" />
+            <v-icon icon="mdi-play-pause" size="16" /> Пауза
           </button>
           <v-icon
             v-else-if="member.client !== together.leader && (together.pauseAll || together.pausers.includes(member.client))"
@@ -87,10 +87,12 @@
           <button
             v-if="together.isLeader && member.client !== together.me"
             class="ui-btn lead-btn"
+            :class="{ 'lead-btn--confirm': confirmLead === member.client }"
             :title="`Сделать лидером: ${member.name}`"
-            @click="together.transferLead(member.client)"
+            @click="transferLead(member.client)"
+            @blur="confirmLead = confirmLead === member.client ? null : confirmLead"
           >
-            <v-icon icon="mdi-crown-outline" size="16" /> Передать
+            <v-icon icon="mdi-crown-outline" size="16" /> {{ confirmLead === member.client ? 'Точно?' : 'Лидер' }}
           </button>
         </li>
       </ul>
@@ -155,6 +157,20 @@ const copied = ref<'code' | 'link' | null>(null)
 const nameInput = ref(together.name)
 const listEl = ref<HTMLElement | null>(null)
 const showFriends = ref(false)
+
+// лидерство отдаётся целиком, поэтому со второго нажатия: рядом кнопка права на паузу, легко промахнуться
+const confirmLead = ref<string | null>(null)
+let confirmTimer: number | undefined
+function transferLead (client: string): void {
+  window.clearTimeout(confirmTimer)
+  if (confirmLead.value !== client) {
+    confirmLead.value = client
+    confirmTimer = window.setTimeout(() => { confirmLead.value = null }, 4000)
+    return
+  }
+  confirmLead.value = null
+  together.transferLead(client)
+}
 
 const statusText = computed(() => {
   if (together.status === 'connecting') return 'Подключаемся…'
@@ -367,12 +383,20 @@ watch(() => together.unread, value => { if (value) together.markRead() })
   font-weight: 600;
 }
 
+.lead-btn--confirm {
+  background: var(--warm);
+  color: #1a1206;
+}
+
 .perm-btn {
-  width: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   height: 26px;
-  display: grid;
-  place-items: center;
+  padding: 0 8px;
   border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
   background: rgba(255, 255, 255, 0.06);
   color: var(--text-3);
 }
