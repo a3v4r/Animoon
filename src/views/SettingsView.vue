@@ -211,10 +211,15 @@ const updateText = computed(() => {
   if (updater.installError && (updater.status === 'available' || updater.status === 'ready')) {
     return `Не удалось обновиться: ${updater.installError}.`
   }
+  if (updater.android && updater.needsPermission && updater.status === 'ready') {
+    return 'Разрешите Animoon устанавливать приложения и вернитесь сюда.'
+  }
   switch (updater.status) {
     case 'checking': return 'Проверяем…'
     case 'none': return 'Это последняя версия.'
-    case 'available': return 'Скачается и установится, приложение перезапустится.'
+    case 'available': return updater.android
+      ? 'Скачается, затем Android попросит подтвердить установку.'
+      : 'Скачается и установится, приложение перезапустится.'
     case 'downloading': return 'Скачивается…'
     case 'ready': return 'Скачана. Установится после выхода из плеера или по кнопке.'
     case 'installing': return 'Устанавливается, приложение сейчас перезапустится.'

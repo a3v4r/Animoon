@@ -64,6 +64,16 @@ const title = computed(() => {
 
 const sub = computed(() => {
   if (updater.installError) return `Не удалось обновиться: ${updater.installError}.`
+  if (updater.android) {
+    switch (updater.status) {
+      case 'downloading': return downloadText()
+      case 'ready':
+        if (updater.needsPermission) return 'Разрешите Animoon устанавливать приложения и вернитесь сюда.'
+        return updater.inPlayer ? 'Установщик Android откроется, когда вы выйдете из плеера.' : 'Откроется установщик Android.'
+      case 'installing': return 'Сохраняем, где вы остановились…'
+      default: return 'Скачается, затем Android попросит подтвердить установку.'
+    }
+  }
   switch (updater.status) {
     case 'downloading': return downloadText()
     case 'ready': return 'Установится, когда вы выйдете из плеера; приложение перезапустится.'
@@ -96,7 +106,8 @@ const announcement = computed(() => {
 .update {
   position: fixed;
   right: 24px;
-  bottom: 24px;
+  /* на телефоне над нижней навигацией */
+  bottom: calc(24px + var(--nav-height));
   z-index: 20;
   width: min(420px, calc(100vw - 48px));
   display: flex;
@@ -143,6 +154,21 @@ const announcement = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+@media (max-width: 760px) {
+  .update {
+    right: 12px;
+    bottom: calc(12px + var(--nav-height));
+    width: calc(100vw - 24px);
+    flex-wrap: wrap;
+  }
+
+  .actions {
+    flex-direction: row;
+    width: 100%;
+    justify-content: flex-end;
+  }
 }
 
 .slide-enter-active,
