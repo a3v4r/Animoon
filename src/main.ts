@@ -6,10 +6,13 @@ import App from './App.vue'
 import router from './router'
 import vuetify from './plugins/vuetify'
 import { startUiScale } from './composables/useUiScale'
-import { startTv } from './utils/tv'
+import { isTv, startTv } from './utils/tv'
+import TvApp from './tv/TvApp.vue'
 import './styles/main.scss'
+import './tv/tv.scss'
 
-const app = createApp(App)
+// телевизор — свой интерфейс под пульт (src/tv), данные, плеер и вход общие
+const app = createApp(isTv ? TvApp : App)
   .use(createPinia())
   .use(router)
   .use(vuetify)
