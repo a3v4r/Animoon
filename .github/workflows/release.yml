@@ -22,7 +22,10 @@ jobs:
       release_id: ${{ steps.release.outputs.id }}
       version: ${{ steps.version.outputs.version }}
     steps:
+      # вся история и теги нужны для списка изменений
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       # latest.json берёт версию из tauri.conf.json, а не из тега
       - name: Версия тега совпадает с версией приложения
@@ -38,6 +41,37 @@ jobs:
             exit 1
           fi
           echo "version=$tag" >> "$GITHUB_OUTPUT"
+
+      # автогенерация GitHub видит только PR, а мы коммитим в main: берём заголовки коммитов
+      # с прошлого опубликованного релиза (пропущенные черновики не в счёт)
+      - name: Список изменений
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          prev=""
+          for t in $(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | select(.draft | not) | select(.prerelease | not) | .tag_name'); do
+            if [ "$t" != "$TAG" ] && git merge-base --is-ancestor "$t" "$TAG" 2>/dev/null; then
+              prev=$t
+              break
+            fi
+          done
+          {
+            echo "## Изменения"
+            echo
+            if [ -n "$prev" ]; then
+              changes=$(git log --no-merges --reverse --format='- %s' "$prev..$TAG" | grep -v '^- release:' || true)
+            else
+              changes=""
+            fi
+            echo "${changes:-- Служебный выпуск без заметных изменений}"
+            if [ -n "$prev" ]; then
+              echo
+              echo "**Все изменения**: https://github.com/$GITHUB_REPOSITORY/compare/$prev...$TAG"
+            fi
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
 
       # черновик создаём один раз здесь, иначе три сборки плодят дубли
       - name: Создать черновик (или взять существующий)
@@ -57,7 +91,7 @@ jobs:
             case "$TAG" in *-*) pre=true ;; esac
             id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
               -f tag_name="$TAG" -f name="Animoon $TAG" \
-              -F draft=true -F prerelease="$pre" -F generate_release_notes=true --jq .id)
+              -F draft=true -F prerelease="$pre" -f body="$(cat "$RUNNER_TEMP/notes.md")" --jq .id)
           fi
           test -n "$id"
           echo "id=$id" >> "$GITHUB_OUTPUT"
