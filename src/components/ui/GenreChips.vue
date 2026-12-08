@@ -128,7 +128,7 @@ watch(() => props.genres, () => {
   flex: none;
   padding: 0 12px;
   border-radius: 999px;
-  background: rgba(30, 33, 41, 0.72);
+  background: rgba(var(--surface-2-rgb), 0.72);
   box-shadow: inset 0 0 0 1px var(--line-2);
   color: var(--text-2);
   font-size: 13px;
@@ -143,7 +143,7 @@ watch(() => props.genres, () => {
 
 .chip--on {
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px rgba(92, 225, 230, 0.4);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.4);
   color: var(--accent);
 }
 

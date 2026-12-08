@@ -294,14 +294,14 @@ watch(() => together.unread, value => { if (value) together.markRead() })
   border: 1px solid var(--glass-line);
   border-radius: 10px;
   outline: none;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(var(--fg-rgb), 0.06);
   color: var(--text);
   font: inherit;
   font-size: 14px;
 }
 
 .text-input:focus {
-  border-color: rgba(92, 225, 230, 0.55);
+  border-color: rgba(var(--accent-rgb), 0.55);
 }
 
 .code-input {
@@ -357,7 +357,7 @@ watch(() => together.unread, value => { if (value) together.markRead() })
   display: grid;
   place-items: center;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(var(--fg-rgb), 0.08);
   color: var(--text);
 }
 
@@ -381,7 +381,7 @@ watch(() => together.unread, value => { if (value) together.markRead() })
   min-height: 34px;
   padding: 0 8px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(var(--fg-rgb), 0.04);
 }
 
 .member-icon {
@@ -430,7 +430,7 @@ watch(() => together.unread, value => { if (value) together.markRead() })
   border-radius: 7px;
   font-size: 12px;
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(var(--fg-rgb), 0.06);
   color: var(--text-3);
 }
 

@@ -237,7 +237,7 @@ function onKeydown (event: KeyboardEvent): void {
   margin-left: -7px;
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 0 0 4px rgba(92, 225, 230, 0.3);
+  box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.3);
   transform: scale(0.7);
   transition: transform 0.1s;
 }

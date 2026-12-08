@@ -13,6 +13,8 @@ interface AndroidBridge {
   setFullscreen: (value: boolean) => void
   /** «верх,право,низ,лево» в CSS-пикселях */
   insets: () => string
+  /** нет в сборках до светлых тем */
+  setLightBars?: (light: boolean) => void
 }
 const android = (window as unknown as { AnimoonAndroid?: AndroidBridge }).AnimoonAndroid
 
@@ -44,6 +46,11 @@ async function setMobileFullscreen (value: boolean): Promise<void> {
     else if (!value && document.fullscreenElement) await document.exitFullscreen()
   } catch {
   }
+}
+
+/** Значки строки состояния Android: тёмные на светлой теме, светлые на тёмной и в плеере */
+export function setLightSystemBars (light: boolean): void {
+  android?.setLightBars?.(light)
 }
 
 export const windowControls = {

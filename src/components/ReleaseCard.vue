@@ -106,7 +106,7 @@ const progressText = computed(() => {
 
 .card:hover .poster {
   transform: translateY(-2px);
-  box-shadow: 0 0 0 2px rgba(92, 225, 230, 0.55), 0 12px 28px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.55), 0 12px 28px rgba(0, 0, 0, 0.45);
 }
 
 .card:focus-visible {
@@ -142,11 +142,17 @@ const progressText = computed(() => {
   background: linear-gradient(0deg, rgba(6, 7, 10, 0.88) 0, rgba(6, 7, 10, 0) 34%);
 }
 
+/* поверх затемнённой обложки: светлый текст в любой теме */
 .progress {
   position: absolute;
   left: 8px;
   right: 8px;
   bottom: 8px;
+  color: #f5f6f8;
+}
+
+.progress .thin-progress {
+  background: rgba(255, 255, 255, 0.2);
 }
 
 .progress-text {

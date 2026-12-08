@@ -80,7 +80,7 @@ function onClick (e: MouseEvent, name: string, navigate: (e?: MouseEvent) => unk
   align-items: center;
   gap: 8px;
   padding: calc(var(--bar-height) + 16px) 0 16px;
-  background: rgba(11, 12, 16, 0.8);
+  background: rgba(var(--bg-rgb), 0.8);
   border-right: 1px solid var(--line);
 }
 
@@ -99,7 +99,7 @@ function onClick (e: MouseEvent, name: string, navigate: (e?: MouseEvent) => unk
 
 .rail-item:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(var(--fg-rgb), 0.06);
 }
 
 .rail-item:focus-visible {
@@ -159,7 +159,7 @@ function onClick (e: MouseEvent, name: string, navigate: (e?: MouseEvent) => unk
     flex-direction: row;
     justify-content: space-around;
     padding: 0 8px var(--safe-bottom);
-    background: rgba(11, 12, 16, 0.96);
+    background: rgba(var(--bg-rgb), 0.96);
     border-right: 0;
     border-top: 1px solid var(--line);
   }

@@ -72,7 +72,7 @@ function formatAgo (time: number): string {
 }
 
 .bell:hover {
-  background: rgba(40, 44, 54, 0.85);
+  background: rgba(var(--surface-3-rgb), 0.85);
 }
 
 .bell:focus-visible {

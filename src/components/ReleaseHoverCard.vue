@@ -175,7 +175,7 @@ async function toggleFavorite (): Promise<void> {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(0deg, var(--surface-2) 0, rgba(30, 33, 41, 0) 55%);
+  background: linear-gradient(0deg, var(--surface-2) 0, rgba(var(--surface-2-rgb), 0) 55%);
 }
 
 .badges {
@@ -255,7 +255,7 @@ async function toggleFavorite (): Promise<void> {
   gap: 8px;
   padding: 0 12px;
   border-radius: 10px;
-  background: rgba(30, 33, 41, 0.72);
+  background: rgba(var(--surface-2-rgb), 0.72);
   box-shadow: inset 0 0 0 1px var(--glass-line);
   color: var(--text);
   font-size: 14px;
@@ -266,7 +266,7 @@ async function toggleFavorite (): Promise<void> {
 }
 
 .act:hover {
-  background: #2a2e38;
+  background: var(--surface-3);
 }
 
 .act:focus-visible {
@@ -300,7 +300,7 @@ async function toggleFavorite (): Promise<void> {
 .act--on,
 .act--on:hover {
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px rgba(92, 225, 230, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.45);
   color: var(--accent);
 }
 </style>

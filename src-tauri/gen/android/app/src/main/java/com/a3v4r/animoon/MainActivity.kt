@@ -78,6 +78,16 @@ class MainActivity : TauriActivity() {
       return listOf(bars.top, bars.right, bars.bottom, bars.left).joinToString(",") { (it / density).toString() }
     }
 
+    // светлая тема: тёмные значки строки состояния и панели навигации (src/utils/window.ts)
+    @JavascriptInterface
+    fun setLightBars(light: Boolean) {
+      runOnUiThread {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = light
+        controller.isAppearanceLightNavigationBars = light
+      }
+    }
+
     @JavascriptInterface
     fun setFullscreen(value: Boolean) {
       runOnUiThread {

@@ -1,21 +1,30 @@
 @use 'fonts';
 
+// цвета темы «Ночь»; остальные темы подставляет src/utils/themes.ts
 :root {
   --bg: #0b0c10;
+  --bg-rgb: 11, 12, 16;
   --surface: #15171d;
   --surface-2: #1e2129;
-  --line: rgba(255, 255, 255, 0.08);
-  --line-2: rgba(255, 255, 255, 0.14);
+  --surface-2-rgb: 30, 33, 41;
+  --surface-3: #262a33;
+  --surface-3-rgb: 40, 44, 54;
+  // цвет «чернил» для линий и подсветки: белый на тёмных темах, почти чёрный на светлых
+  --fg-rgb: 255, 255, 255;
+  --line: rgba(var(--fg-rgb), 0.08);
+  --line-2: rgba(var(--fg-rgb), 0.14);
   --text: #f5f6f8;
   --text-2: #b9bcc6;
-  --text-3: #8e929d; // контраст ≥ 4,5:1 на --surface-2 и на #262a33
+  --text-3: #8e929d; // контраст ≥ 4,5:1 на --surface-2 и на --surface-3
   --accent: #5ce1e6;
+  --accent-rgb: 92, 225, 230;
   --accent-ink: #04272b;
-  --accent-soft: rgba(92, 225, 230, 0.14);
+  --accent-soft: rgba(var(--accent-rgb), 0.14);
   --warm: #ffb547;
   --warm-ink: #2a1800;
-  --glass: rgba(16, 18, 24, 0.72);
-  --glass-line: rgba(255, 255, 255, 0.12);
+  --glass-rgb: 16, 18, 24;
+  --glass: rgba(var(--glass-rgb), 0.72);
+  --glass-line: rgba(var(--fg-rgb), 0.12);
 
   --font-display: 'Unbounded', system-ui, sans-serif;
   --font-ui: 'Onest', system-ui, sans-serif;
@@ -59,6 +68,34 @@
 
 html {
   overflow-y: hidden;
+  color-scheme: dark;
+}
+
+html[data-light] {
+  color-scheme: light;
+}
+
+// плеер в светлой теме остаётся тёмным: над видео светлые панели смотрятся чужеродно.
+// Переменные, собранные из других (--line и т. п.), объявляем заново: наследуется уже готовое значение
+html[data-light] .force-dark {
+  --bg: #0b0c10;
+  --bg-rgb: 11, 12, 16;
+  --surface: #15171d;
+  --surface-2: #1e2129;
+  --surface-3: #262a33;
+  --surface-2-rgb: 30, 33, 41;
+  --surface-3-rgb: 40, 44, 54;
+  --fg-rgb: 255, 255, 255;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.14);
+  --text: #f5f6f8;
+  --text-2: #b9bcc6;
+  --text-3: #8e929d;
+  --glass-rgb: 16, 18, 24;
+  --glass: rgba(16, 18, 24, 0.72);
+  --glass-line: rgba(255, 255, 255, 0.12);
+  color-scheme: dark;
+  color: var(--text);
 }
 
 body {
@@ -134,23 +171,24 @@ body {
     color: var(--accent-ink);
   }
 
+  // тёмная плашка поверх обложек: цвета не зависят от темы
   &--warm {
     background: rgba(40, 28, 8, 0.72);
-    color: var(--warm);
+    color: #ffb547;
     box-shadow: inset 0 0 0 1px rgba(255, 181, 71, 0.35);
   }
 
   &--glass {
     background: rgba(8, 9, 12, 0.72);
-    color: var(--text);
-    box-shadow: inset 0 0 0 1px var(--glass-line);
+    color: #f5f6f8;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
   }
 }
 
 .thin-progress {
   height: 4px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(var(--fg-rgb), 0.2);
   overflow: hidden;
 
   > i {
@@ -171,7 +209,7 @@ body {
   cursor: pointer;
   border: 2px solid var(--bg);
   border-radius: 6px;
-  background-color: #2a2d36;
+  background-color: var(--surface-3);
 }
 
 .filter-chip {
@@ -192,7 +230,7 @@ body {
 
 .filter-chip:hover {
   color: var(--text);
-  background: #262a33;
+  background: var(--surface-3);
 }
 
 .filter-chip b {
@@ -202,12 +240,12 @@ body {
 
 .filter-chip--on {
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px rgba(92, 225, 230, 0.4);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.4);
   color: var(--accent);
 }
 
 .filter-chip--on:hover {
-  background: rgba(92, 225, 230, 0.2);
+  background: rgba(var(--accent-rgb), 0.2);
   color: var(--accent);
 }
 

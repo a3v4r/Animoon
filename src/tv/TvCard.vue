@@ -93,6 +93,15 @@ const progressText = computed(() => {
   background: linear-gradient(0deg, rgba(6, 7, 10, 0.92), rgba(6, 7, 10, 0));
 }
 
+/* поверх затемнённой обложки: светлый текст в любой теме */
+.progress {
+  color: #f5f6f8;
+}
+
+.progress .thin-progress {
+  background: rgba(255, 255, 255, 0.2);
+}
+
 .progress-text {
   display: block;
   margin-bottom: u(4);

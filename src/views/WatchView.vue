@@ -1,7 +1,7 @@
 <template>
   <div
     ref="rootEl"
-    class="watch"
+    class="watch force-dark"
     :class="{ 'watch--idle': idle && !holdUi, 'watch--list': listOpen }"
     @focusin="wake"
     @mousemove="onMouseMove"
@@ -55,7 +55,7 @@
         <span v-if="together.unread > 0" class="together-count">{{ together.unread }}</span>
         <span v-else-if="together.active" class="together-count">{{ together.peers }}</span>
       </button>
-      <v-menu v-if="together.active" v-model="reactMenu" location="bottom start" offset="8">
+      <v-menu v-if="together.active" :theme="playerTheme" content-class="force-dark" v-model="reactMenu" location="bottom start" offset="8">
         <template #activator="{ props: menuProps }">
           <button v-bind="menuProps" class="ui-btn glass-btn" title="Реакция" aria-label="Отправить реакцию">
             <v-icon icon="mdi-emoticon-outline" size="20" />
@@ -211,7 +211,7 @@
 
         <span class="mid ell">{{ midLine }}</span>
 
-        <v-menu v-model="rateMenu" location="top end" :close-on-content-click="true" offset="8">
+        <v-menu :theme="playerTheme" content-class="force-dark" v-model="rateMenu" location="top end" :close-on-content-click="true" offset="8">
           <template #activator="{ props: menuProps }">
             <button v-bind="menuProps" class="ui-btn text-ctl" title="Скорость" :aria-label="`Скорость ${state.rate}×`">
               <v-icon icon="mdi-speedometer" size="20" /> {{ state.rate === 1 ? '1×' : `${state.rate}×` }}
@@ -222,7 +222,7 @@
           </v-list>
         </v-menu>
 
-        <v-menu v-model="qualityMenu" location="top end" :close-on-content-click="true" offset="8">
+        <v-menu :theme="playerTheme" content-class="force-dark" v-model="qualityMenu" location="top end" :close-on-content-click="true" offset="8">
           <template #activator="{ props: menuProps }">
             <button v-bind="menuProps" class="ui-btn text-ctl" title="Качество" :aria-label="`Качество ${isAuto ? 'авто, ' : ''}${activeQuality}p`">
               <v-icon icon="mdi-quality-high" size="20" /> {{ activeQuality }}p<span v-if="isAuto" class="auto-tag">A</span>
@@ -280,6 +280,7 @@ import { type Quality, usePlayerStore } from '@/stores/player'
 import { useProgressStore } from '@/stores/progress'
 import { useReleasesStore } from '@/stores/releases'
 import { useSettingsStore } from '@/stores/settings'
+import { palette } from '@/utils/themes'
 import { type PlayState, REACTIONS, type StateMessage, type SyncReason, useWatchTogetherStore } from '@/stores/watchTogether'
 import { sortEpisodes } from '@/utils/episodes'
 import { formatDuration } from '@/utils/time'
@@ -304,6 +305,8 @@ const releases = useReleasesStore()
 const progress = useProgressStore()
 const history = useHistoryStore()
 const { settings } = useSettingsStore()
+// плеер всегда тёмный: меню плеера в светлой теме берут цвета «Ночи»
+const playerTheme = computed(() => (palette(settings.theme).light ? 'night' : undefined))
 
 const videoEl = ref<HTMLVideoElement | null>(null)
 const rootEl = ref<HTMLElement | null>(null)
@@ -1302,7 +1305,7 @@ onBeforeUnmount(() => {
 }
 
 .glass-btn:hover {
-  background: rgba(40, 44, 54, 0.85);
+  background: rgba(var(--surface-3-rgb), 0.85);
 }
 
 .together-btn {
@@ -1315,7 +1318,7 @@ onBeforeUnmount(() => {
 }
 
 .together-btn--on {
-  border-color: rgba(92, 225, 230, 0.55);
+  border-color: rgba(var(--accent-rgb), 0.55);
   color: var(--accent);
 }
 
@@ -1570,7 +1573,7 @@ onBeforeUnmount(() => {
 
 .big-play:hover {
   transform: scale(1.06);
-  background: rgba(40, 44, 54, 0.85);
+  background: rgba(var(--surface-3-rgb), 0.85);
 }
 
 .center {
@@ -1635,7 +1638,7 @@ kbd {
 }
 
 .next-card:hover {
-  box-shadow: inset 0 0 0 1px rgba(92, 225, 230, 0.6);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.6);
 }
 
 .next-main {

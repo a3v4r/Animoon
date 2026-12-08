@@ -46,10 +46,37 @@
         </div>
       </section>
 
-      <section v-if="isDesktopApp" class="group" aria-labelledby="set-ui">
+      <section class="group" aria-labelledby="set-ui">
         <h2 id="set-ui" class="group-title">Интерфейс</h2>
         <div class="panel">
           <div class="row row--wrap">
+            <div id="theme-label" class="row-text">
+              <div class="row-title">Тема</div>
+              <div class="row-sub">Цвет фона и акцента.</div>
+            </div>
+            <div class="themes" role="group" aria-labelledby="theme-label">
+              <button
+                v-for="t in THEMES"
+                :key="t.id"
+                class="ui-btn theme"
+                :class="{ 'theme--on': settings.theme === t.id }"
+                :aria-pressed="settings.theme === t.id"
+                :style="{ '--t-bg': t.bg, '--t-surface': t.surface2, '--t-accent': t.accent }"
+                @click="settings.theme = t.id"
+              >
+                <span class="theme-swatch" aria-hidden="true"><span /></span>
+                {{ t.title }}
+              </button>
+            </div>
+          </div>
+          <div class="row">
+            <label for="set-themeMotion" class="row-text">
+              <span class="row-title">Живой фон</span>
+              <span class="row-sub">Звёзды, закат, лепестки, светлячки, море, облака или солнечные лучи — по теме, откликается на мышь и прокрутку. В плеере не показывается.</span>
+            </label>
+            <toggle-switch id="set-themeMotion" v-model="settings.themeMotion" />
+          </div>
+          <div v-if="isDesktopApp" class="row row--wrap">
             <div id="scale-label" class="row-text">
               <div class="row-title">Масштаб</div>
               <div class="row-sub">
@@ -187,6 +214,7 @@ import { useProgressStore } from '@/stores/progress'
 import { effectiveScale } from '@/composables/useUiScale'
 import { type UiScale, useSettingsStore } from '@/stores/settings'
 import { useUpdaterStore } from '@/stores/updater'
+import { THEMES } from '@/utils/themes'
 import { isDesktopApp, isMobile, isTauri } from '@/utils/window'
 
 const account = useAccountStore()
@@ -396,13 +424,75 @@ label.row-text {
 }
 
 .seg--on {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(var(--fg-rgb), 0.12);
   color: var(--text);
 }
 
 .seg:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.themes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.theme {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px 0 6px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.theme:hover {
+  color: var(--text);
+}
+
+.theme--on {
+  color: var(--text);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.theme:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* мини-превью: фон темы, карточка и акцент */
+.theme-swatch {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--t-bg);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.theme-swatch::before {
+  content: '';
+  position: absolute;
+  inset: 12px 0 0;
+  background: var(--t-surface);
+}
+
+.theme-swatch span {
+  position: absolute;
+  top: 5px;
+  left: 6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--t-accent);
 }
 
 .about {

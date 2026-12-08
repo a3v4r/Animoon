@@ -38,7 +38,7 @@ const model = defineModel<boolean>({ default: false })
   height: 18px;
   flex: none;
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(var(--fg-rgb), 0.16);
   transition: background-color 0.15s;
 }
 
@@ -56,7 +56,7 @@ const model = defineModel<boolean>({ default: false })
 
 .toggle-input:checked + .track {
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px rgba(92, 225, 230, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.45);
 }
 
 .toggle-input:checked + .track::after {

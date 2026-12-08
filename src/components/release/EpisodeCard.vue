@@ -225,7 +225,7 @@ const statusText = computed(() => {
 }
 
 .toggle:hover {
-  background: rgba(30, 33, 41, 0.92);
+  background: rgba(var(--surface-2-rgb), 0.92);
 }
 
 .toggle:focus-visible {

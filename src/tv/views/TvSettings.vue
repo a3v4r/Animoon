@@ -56,6 +56,28 @@
       </div>
     </section>
 
+    <section class="block">
+      <h2 class="block-title">Оформление</h2>
+      <div class="row">
+        <div class="row-text">Тема</div>
+        <div class="seg" data-nav="row">
+          <button
+            v-for="t in THEMES"
+            :key="t.id"
+            class="ui-btn tv-chip theme-chip"
+            :class="{ 'tv-chip--on': settings.theme === t.id }"
+            type="button"
+            :aria-pressed="settings.theme === t.id"
+            :style="{ '--t-accent': t.accent, '--t-bg': t.bg }"
+            @click="settings.theme = t.id"
+          >
+            <span class="theme-dot" aria-hidden="true" />
+            {{ t.title }}
+          </button>
+        </div>
+      </div>
+    </section>
+
     <section class="block about">
       <h2 class="block-title">О приложении</h2>
       <div>Animoon {{ version }} — неофициальный клиент AniLiberty</div>
@@ -70,6 +92,7 @@ import { getVersion } from '@tauri-apps/api/app'
 import { useAccountStore } from '@/stores/account'
 import { type QualityMode, usePlayerStore } from '@/stores/player'
 import { type Settings, useSettingsStore } from '@/stores/settings'
+import { THEMES } from '@/utils/themes'
 import { isTauri } from '@/utils/window'
 
 type ToggleKey = 'autoNext' | 'resume' | 'autoSkipOpening' | 'autoSkipEnding'
@@ -123,6 +146,20 @@ onMounted(async () => {
 
 .block + .block {
   margin-top: u(28);
+}
+
+.theme-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: u(8);
+}
+
+.theme-dot {
+  width: u(14);
+  height: u(14);
+  border-radius: 50%;
+  background: var(--t-accent);
+  box-shadow: 0 0 0 u(3) var(--t-bg), 0 0 0 u(4) rgba(255, 255, 255, 0.2);
 }
 
 .block-title {
@@ -209,12 +246,12 @@ onMounted(async () => {
   color: var(--bg);
 
   .toggle-sub {
-    color: rgba(11, 12, 16, 0.7);
+    color: rgba(var(--bg-rgb), 0.7);
   }
 
   .switch {
-    background: rgba(11, 12, 16, 0.1);
-    color: rgba(11, 12, 16, 0.7);
+    background: rgba(var(--bg-rgb), 0.1);
+    color: rgba(var(--bg-rgb), 0.7);
   }
 
   .switch--on {

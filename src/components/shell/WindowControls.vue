@@ -58,7 +58,7 @@ onBeforeUnmount(() => {
 }
 
 .win-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(var(--fg-rgb), 0.08);
   color: var(--text);
 }
 

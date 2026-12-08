@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { reactive, watch } from 'vue'
+import { setTheme } from '@/plugins/vuetify'
 import { readJson, writeJson } from '@/utils/storage'
+import type { ThemeId } from '@/utils/themes'
 
 const KEY = 'settings'
 
@@ -13,6 +15,10 @@ export interface Settings {
   resume: boolean
   /** скорость, пока зажат экран (как на YouTube); 0 — выключено */
   holdRate: number
+  /** id из src/utils/themes.ts */
+  theme: ThemeId
+  /** живой фон темы (components/shell/ThemeBackdrop.vue) */
+  themeMotion: boolean
   notifications: boolean
   uiScale: UiScale
 }
@@ -23,6 +29,9 @@ const defaults: Settings = {
   autoSkipEnding: false,
   resume: true,
   holdRate: 2,
+  theme: 'night',
+  // живой фон — по желанию: включается в настройках
+  themeMotion: false,
   notifications: true,
   uiScale: 'auto'
 }
@@ -30,5 +39,7 @@ const defaults: Settings = {
 export const useSettingsStore = defineStore('settings', () => {
   const settings = reactive<Settings>({ ...defaults, ...readJson<Partial<Settings>>(KEY, {}) })
   watch(settings, value => writeJson(KEY, value), { deep: true })
+  // начальную тему ставит plugins/vuetify.ts до mount, здесь только смена
+  watch(() => settings.theme, setTheme)
   return { settings }
 })

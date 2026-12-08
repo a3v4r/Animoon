@@ -197,8 +197,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 
 .search--focus {
-  border-color: rgba(92, 225, 230, 0.55);
-  background: rgba(16, 18, 24, 0.9);
+  border-color: rgba(var(--accent-rgb), 0.55);
+  background: rgba(var(--glass-rgb), 0.9);
 }
 
 .icon {
@@ -245,6 +245,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 
 .clear:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(var(--fg-rgb), 0.08);
 }
 </style>
