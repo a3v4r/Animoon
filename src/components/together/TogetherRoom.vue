@@ -121,7 +121,7 @@
             class="message"
             :class="{ 'message--mine': message.client === together.me }"
           >
-            <span class="message-name">{{ message.name }}</span>
+            <span class="message-name">{{ message.client === together.me ? 'Вы' : message.name }}</span>
             <span class="message-text allow-select">{{ message.text }}</span>
           </div>
         </div>
@@ -515,11 +515,6 @@ watch(() => together.unread, value => { if (value) together.markRead() })
   flex-direction: column;
   gap: 1px;
   max-width: 90%;
-}
-
-.message--mine {
-  align-self: flex-end;
-  text-align: right;
 }
 
 .message-name {
