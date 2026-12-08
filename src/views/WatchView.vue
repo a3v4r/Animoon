@@ -12,7 +12,12 @@
       disablepictureinpicture
       @canplay="buffering = false"
       @click="onSurfaceClick"
+      @contextmenu="onSurfaceMenu"
       @dblclick="onSurfaceDblclick"
+      @pointercancel="endHold"
+      @pointerdown="onSurfaceDown"
+      @pointermove="onSurfaceMove"
+      @pointerup="endHold"
       @durationchange="sync"
       @ended="onEnded"
       @loadedmetadata="sync"
@@ -124,6 +129,9 @@
     <div v-if="tapSeek" :key="tapSeek.id" class="tap-seek" :class="`tap-seek--${tapSeek.side}`">
       <v-icon :icon="tapSeek.side === 'left' ? 'mdi-rewind' : 'mdi-fast-forward'" size="28" />
       {{ tapSeek.side === 'left' ? '−' : '+' }}{{ tapSeek.seconds }} с
+    </div>
+    <div v-if="holdRate" class="hold-rate" role="status">
+      {{ holdRate }}× <v-icon icon="mdi-fast-forward" size="20" />
     </div>
 
     <button
@@ -771,8 +779,68 @@ function hideChrome (): void {
   idle.value = true
 }
 
+// удержание на видео ускоряет, пока не отпустят (как на YouTube); скорость — в настройках
+const HOLD_MS = 450
+const holdRate = ref(0)
+let holdTimer: number | undefined
+let holdFrom: { x: number, y: number } | null = null
+let holdPrevRate = 1
+// клик после удержания не должен ставить паузу или прятать панель
+let holdSwallowClick = false
+
+function onSurfaceDown (event: PointerEvent): void {
+  holdSwallowClick = false
+  if (event.button !== 0 || !event.isPrimary || !settings.holdRate) return
+  // палец может съехать на панель: отпускание всё равно придёт сюда
+  try {
+    ;(event.currentTarget as Element).setPointerCapture(event.pointerId)
+  } catch {}
+  holdFrom = { x: event.clientX, y: event.clientY }
+  window.clearTimeout(holdTimer)
+  holdTimer = window.setTimeout(startHold, HOLD_MS)
+}
+
+function onSurfaceMove (event: PointerEvent): void {
+  if (holdFrom && Math.hypot(event.clientX - holdFrom.x, event.clientY - holdFrom.y) > 12) {
+    window.clearTimeout(holdTimer)
+    holdFrom = null
+  }
+}
+
+function startHold (): void {
+  const v = videoEl.value
+  holdFrom = null
+  if (!v || v.paused || loading.value || v.playbackRate >= settings.holdRate) return
+  // в комнате скорость общая: ускоряет лидер, и все вместе с ним
+  holdSwallowClick = true
+  if (!canControl()) return
+  holdPrevRate = v.playbackRate
+  holdRate.value = settings.holdRate
+  v.playbackRate = settings.holdRate
+}
+
+function endHold (): void {
+  window.clearTimeout(holdTimer)
+  holdFrom = null
+  const rate = holdRate.value
+  if (!rate) return
+  holdRate.value = 0
+  // скорость могли сменить за время удержания (комната, меню) — тогда не трогаем
+  const v = videoEl.value
+  if (v && v.playbackRate === rate) v.playbackRate = holdPrevRate
+}
+
+// долгое нажатие на телефоне открывает меню видео — оно мешает удержанию
+function onSurfaceMenu (event: Event): void {
+  if (touch || holdRate.value) event.preventDefault()
+}
+
 // клик откладываем, чтобы двойной (полный экран) не ставил паузу
 function onSurfaceClick (event: MouseEvent): void {
+  if (holdSwallowClick) {
+    holdSwallowClick = false
+    return
+  }
   if (touch) {
     onSurfaceTap(event)
     return
@@ -1096,6 +1164,8 @@ let detachTogether: (() => void) | undefined
 onMounted(async () => {
   window.addEventListener('keydown', onAnyKey, true)
   window.addEventListener('keydown', onKey)
+  // ушли из окна с зажатым экраном — отпускания не будет
+  window.addEventListener('blur', endHold)
   if (isTv) {
     setTvKeyHook(onTvKey)
     setTvBackHook(onTvBack)
@@ -1136,6 +1206,8 @@ onBeforeUnmount(() => {
   if (player.fullscreen && router.currentRoute.value.name !== 'watch') void toggleFullscreen()
   window.removeEventListener('keydown', onAnyKey, true)
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('blur', endHold)
+  window.clearTimeout(holdTimer)
   if (isTv) releaseTvHooks(onTvKey, onTvBack)
   window.clearTimeout(idleTimer)
   window.clearTimeout(skipTimer)
@@ -1170,6 +1242,9 @@ onBeforeUnmount(() => {
   height: 100%;
   display: block;
   background: #000;
+  /* долгое нажатие — ускорение, а не выделение и меню iOS */
+  -webkit-touch-callout: none;
+  user-select: none;
 }
 
 .shade {
@@ -1833,6 +1908,22 @@ kbd {
   border-radius: 16px;
   background: rgba(14, 16, 22, 0.55);
   font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.hold-rate {
+  position: absolute;
+  top: calc(var(--safe-top, 0px) + 72px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(14, 16, 22, 0.55);
+  font-size: 15px;
   font-weight: 600;
   pointer-events: none;
 }

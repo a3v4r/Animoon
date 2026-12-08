@@ -94,6 +94,24 @@
               </button>
             </div>
           </div>
+          <div class="row row--wrap">
+            <div id="hold-label" class="row-text">
+              <div class="row-title">Ускорение при удержании</div>
+              <div class="row-sub">Зажмите видео — оно ускорится, отпустите — скорость вернётся.</div>
+            </div>
+            <div class="segmented" role="group" aria-labelledby="hold-label">
+              <button
+                v-for="r in holdRates"
+                :key="r.value"
+                class="ui-btn seg"
+                :class="{ 'seg--on': settings.holdRate === r.value }"
+                :aria-pressed="settings.holdRate === r.value"
+                @click="settings.holdRate = r.value"
+              >
+                {{ r.title }}
+              </button>
+            </div>
+          </div>
           <div v-for="item in playerSwitches" :key="item.key" class="row">
             <label :for="`set-${item.key}`" class="row-text">
               <span class="row-title">{{ item.title }}</span>
@@ -210,6 +228,13 @@ const qualities: { title: string, value: QualityMode }[] = [
   { title: '1080p', value: '1080' },
   { title: '720p', value: '720' },
   { title: '480p', value: '480' }
+]
+
+const holdRates = [
+  { title: 'Выкл', value: 0 },
+  { title: '1.5×', value: 1.5 },
+  { title: '2×', value: 2 },
+  { title: '3×', value: 3 }
 ]
 
 const playerSwitches = [

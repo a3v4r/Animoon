@@ -11,6 +11,8 @@ export interface Settings {
   autoSkipOpening: boolean
   autoSkipEnding: boolean
   resume: boolean
+  /** скорость, пока зажат экран (как на YouTube); 0 — выключено */
+  holdRate: number
   notifications: boolean
   uiScale: UiScale
 }
@@ -20,6 +22,7 @@ const defaults: Settings = {
   autoSkipOpening: false,
   autoSkipEnding: false,
   resume: true,
+  holdRate: 2,
   notifications: true,
   uiScale: 'auto'
 }
