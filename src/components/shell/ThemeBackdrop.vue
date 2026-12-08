@@ -67,7 +67,7 @@ let time = 0
 
 /** Скорость «неба», px/с: tx — куда толкнули (затухает), x — сглаженная, ею и двигаем */
 const sky = { x: 0, y: 0, tx: 0, ty: 0 }
-const SKY_MAX = 1400
+const SKY_MAX = 600
 /** полёт вперёд у звёзд: доля расстояния от центра в секунду */
 const STAR_WARP = 0.14
 const PAD = 40
@@ -240,10 +240,14 @@ function drawStars (c: CanvasRenderingContext2D, dt: number, warp = STAR_WARP, h
       p.depth = rand(0.2, 1)
       respawnAtEdge(p)
     }
-    // хвост — путь за ~60 мс: при полёте и повороте черта, в покое точка
-    let tx = -vx * 0.06
-    let ty = -vy * 0.06
-    if (Math.abs(tx) < 0.5 && Math.abs(ty) < 0.5) {
+    // хвост только от полёта вперёд и не длиннее 6 px: от мыши звёзды плывут точками, а не растягиваются в черты
+    let tx = -wx * 0.06
+    let ty = -wy * 0.06
+    const tail = Math.hypot(tx, ty)
+    if (tail > 6) {
+      tx *= 6 / tail
+      ty *= 6 / tail
+    } else if (tail < 0.7) {
       tx = 0.5
       ty = 0.5
     }
@@ -610,7 +614,8 @@ function updateSky (dt: number): void {
   const fade = Math.exp(-dt * 1.4)
   sky.tx *= fade
   sky.ty *= fade
-  const follow = 1 - Math.exp(-dt * 6)
+  // небо разгоняется и тормозит плавно, без рывков от быстрого взмаха мышью
+  const follow = 1 - Math.exp(-dt * 2.5)
   sky.x += (sky.tx - sky.x) * follow
   sky.y += (sky.ty - sky.y) * follow
 }
@@ -647,7 +652,7 @@ function onPointerMove (e: PointerEvent): void {
   // отклик на мышь и прокрутку — по настройке; без неё фон просто живёт сам
   if (pointer.known && frame && settings.themeMotion) {
     // мышь «поворачивает голову» — небо едет навстречу; палец тянет небо за собой
-    const k = e.pointerType === 'touch' ? 3 : -3
+    const k = e.pointerType === 'touch' ? 1.5 : -1.5
     sky.tx = clampSky(sky.tx + (e.clientX - pointer.x) * k)
     sky.ty = clampSky(sky.ty + (e.clientY - pointer.y) * k)
   }
@@ -670,7 +675,7 @@ function onScroll (e: Event): void {
   lastScroll.set(el, top)
   if (prev === undefined || !frame || !settings.themeMotion) return
   // прокрутка уносит фон вместе со страницей
-  sky.ty = clampSky(sky.ty - (top - prev) * 3)
+  sky.ty = clampSky(sky.ty - (top - prev) * 1.5)
 }
 
 const running = computed(() => effect.value !== null && !inPlayer.value)
