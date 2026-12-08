@@ -1,5 +1,5 @@
 <template>
-  <div class="room-box" :class="{ 'room-box--compact': compact }">
+  <div class="room-box" :class="{ 'room-box--compact': compact, 'room-box--room': together.active }">
     <template v-if="!together.active">
       <p class="hint">
         Видео у каждого грузится своё. Лидер комнаты управляет паузой, перемоткой и сериями, остальные смотрят вместе с ним.
@@ -33,81 +33,84 @@
     </template>
 
     <template v-else>
-      <div class="room-row">
-        <div class="room-code">
-          <span class="label">Комната</span>
-          <span class="code allow-select">{{ together.room }}</span>
+      <!-- в альбомной ориентации телефона — левая колонка с прокруткой, чат справа -->
+      <div class="room-info">
+        <div class="room-row">
+          <div class="room-code">
+            <span class="label">Комната</span>
+            <span class="code allow-select">{{ together.room }}</span>
+          </div>
+          <button class="ui-btn icon-btn" :title="copied === 'code' ? 'Скопировано' : 'Скопировать код'" aria-label="Скопировать код" @click="copy('code')">
+            <v-icon :icon="copied === 'code' ? 'mdi-check' : 'mdi-content-copy'" size="18" />
+          </button>
+          <button
+            v-if="together.inviteLink"
+            class="ui-btn icon-btn"
+            :title="copied === 'link' ? 'Ссылка скопирована' : 'Скопировать ссылку-приглашение'"
+            aria-label="Скопировать ссылку-приглашение"
+            @click="copy('link')"
+          >
+            <v-icon :icon="copied === 'link' ? 'mdi-check' : 'mdi-link-variant'" size="18" />
+          </button>
+          <button class="ui-btn icon-btn" title="Выйти из комнаты" aria-label="Выйти из комнаты" @click="together.leave()">
+            <v-icon icon="mdi-logout" size="18" />
+          </button>
         </div>
-        <button class="ui-btn icon-btn" :title="copied === 'code' ? 'Скопировано' : 'Скопировать код'" aria-label="Скопировать код" @click="copy('code')">
-          <v-icon :icon="copied === 'code' ? 'mdi-check' : 'mdi-content-copy'" size="18" />
-        </button>
-        <button
-          v-if="together.inviteLink"
-          class="ui-btn icon-btn"
-          :title="copied === 'link' ? 'Ссылка скопирована' : 'Скопировать ссылку-приглашение'"
-          aria-label="Скопировать ссылку-приглашение"
-          @click="copy('link')"
-        >
-          <v-icon :icon="copied === 'link' ? 'mdi-check' : 'mdi-link-variant'" size="18" />
-        </button>
-        <button class="ui-btn icon-btn" title="Выйти из комнаты" aria-label="Выйти из комнаты" @click="together.leave()">
-          <v-icon icon="mdi-logout" size="18" />
-        </button>
-      </div>
-      <p class="hint" role="status">{{ statusText }}</p>
+        <p class="hint" role="status">{{ statusText }}</p>
 
-      <ul class="members" aria-label="Участники">
-        <li v-for="member in together.members" :key="member.client" class="member">
-          <v-icon
-            class="member-icon"
-            :class="{ 'member-icon--leader': member.client === together.leader }"
-            :icon="member.client === together.leader ? 'mdi-crown' : 'mdi-account-outline'"
-            size="18"
-          />
-          <span class="member-name ell">{{ member.name }}</span>
-          <span v-if="member.client === together.me" class="member-tag">вы</span>
-          <button
-            v-if="together.isLeader && member.client !== together.leader"
-            class="ui-btn perm-btn"
-            :class="{ 'perm-btn--on': together.pauseAll || together.pausers.includes(member.client) }"
-            :disabled="together.pauseAll"
-            :aria-pressed="together.pauseAll || together.pausers.includes(member.client)"
-            :title="together.pausers.includes(member.client) ? `Запретить паузу: ${member.name}` : `Разрешить паузу: ${member.name}`"
-            @click="together.setPausePermission(member.client, !together.pausers.includes(member.client))"
-          >
-            <v-icon icon="mdi-play-pause" size="16" /> Пауза
-          </button>
-          <v-icon
-            v-else-if="member.client !== together.leader && (together.pauseAll || together.pausers.includes(member.client))"
-            class="member-perm"
-            icon="mdi-play-pause"
-            size="16"
-            title="Может ставить паузу"
-          />
-          <button
-            v-if="together.isLeader && member.client !== together.me"
-            class="ui-btn lead-btn"
-            :class="{ 'lead-btn--confirm': confirmLead === member.client }"
-            :title="`Сделать лидером: ${member.name}`"
-            @click="transferLead(member.client)"
-            @blur="confirmLead = confirmLead === member.client ? null : confirmLead"
-          >
-            <v-icon icon="mdi-crown-outline" size="16" /> {{ confirmLead === member.client ? 'Точно?' : 'Лидер' }}
-          </button>
-        </li>
-      </ul>
-      <div v-if="together.isLeader && together.peers > 1" class="pause-all">
-        <toggle-switch :model-value="together.pauseAll" @update:model-value="together.setPauseAll($event)">
-          Пауза у всех
-        </toggle-switch>
-      </div>
+        <ul class="members" aria-label="Участники">
+          <li v-for="member in together.members" :key="member.client" class="member">
+            <v-icon
+              class="member-icon"
+              :class="{ 'member-icon--leader': member.client === together.leader }"
+              :icon="member.client === together.leader ? 'mdi-crown' : 'mdi-account-outline'"
+              size="18"
+            />
+            <span class="member-name ell">{{ member.name }}</span>
+            <span v-if="member.client === together.me" class="member-tag">вы</span>
+            <button
+              v-if="together.isLeader && member.client !== together.leader"
+              class="ui-btn perm-btn"
+              :class="{ 'perm-btn--on': together.pauseAll || together.pausers.includes(member.client) }"
+              :disabled="together.pauseAll"
+              :aria-pressed="together.pauseAll || together.pausers.includes(member.client)"
+              :title="together.pausers.includes(member.client) ? `Запретить паузу: ${member.name}` : `Разрешить паузу: ${member.name}`"
+              @click="together.setPausePermission(member.client, !together.pausers.includes(member.client))"
+            >
+              <v-icon icon="mdi-play-pause" size="16" /> Пауза
+            </button>
+            <v-icon
+              v-else-if="member.client !== together.leader && (together.pauseAll || together.pausers.includes(member.client))"
+              class="member-perm"
+              icon="mdi-play-pause"
+              size="16"
+              title="Может ставить паузу"
+            />
+            <button
+              v-if="together.isLeader && member.client !== together.me"
+              class="ui-btn lead-btn"
+              :class="{ 'lead-btn--confirm': confirmLead === member.client }"
+              :title="`Сделать лидером: ${member.name}`"
+              @click="transferLead(member.client)"
+              @blur="confirmLead = confirmLead === member.client ? null : confirmLead"
+            >
+              <v-icon icon="mdi-crown-outline" size="16" /> {{ confirmLead === member.client ? 'Точно?' : 'Лидер' }}
+            </button>
+          </li>
+        </ul>
+        <div v-if="together.isLeader && together.peers > 1" class="pause-all">
+          <toggle-switch :model-value="together.pauseAll" @update:model-value="together.setPauseAll($event)">
+            Пауза у всех
+          </toggle-switch>
+        </div>
 
-      <button class="ui-btn invite-toggle" :aria-expanded="showFriends" @click="showFriends = !showFriends">
-        <v-icon :icon="showFriends ? 'mdi-chevron-up' : 'mdi-account-plus-outline'" size="18" />
-        Позвать друзей
-        <span v-if="together.onlineFriends.length" class="online-count">{{ together.onlineFriends.length }} в сети</span>
-      </button>
-      <friends-list v-if="showFriends" class="invite-list" compact />
+        <button class="ui-btn invite-toggle" :aria-expanded="showFriends" @click="showFriends = !showFriends">
+          <v-icon :icon="showFriends ? 'mdi-chevron-up' : 'mdi-account-plus-outline'" size="18" />
+          Позвать друзей
+          <span v-if="together.onlineFriends.length" class="online-count">{{ together.onlineFriends.length }} в сети</span>
+        </button>
+        <friends-list v-if="showFriends" class="invite-list" compact />
+      </div>
 
       <div class="chat">
         <div ref="listEl" class="chat-list" aria-label="Чат" aria-live="polite" role="log">
@@ -233,6 +236,36 @@ watch(() => together.unread, value => { if (value) together.markRead() })
   flex-direction: column;
   min-height: 0;
   height: 100%;
+}
+
+.room-info {
+  flex: none;
+}
+
+/* телефон боком: высоты ~270 px не хватает на комнату и чат друг под другом — ставим их рядом */
+@media (max-height: 500px) and (orientation: landscape) {
+  .room-box--compact {
+    overflow-y: auto;
+  }
+
+  .room-box--compact.room-box--room {
+    flex-direction: row;
+    gap: 12px;
+    overflow: hidden;
+  }
+
+  .room-box--compact .room-info {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .room-box--compact .chat {
+    flex: 1.2 1 0;
+    min-width: 0;
+    min-height: 0;
+  }
 }
 
 .hint {

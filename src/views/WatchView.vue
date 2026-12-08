@@ -1413,6 +1413,18 @@ onBeforeUnmount(() => {
   }
 }
 
+/* телефон боком: панель низкая, комната и чат встают в две колонки (TogetherRoom), ей нужна ширина */
+@media (max-height: 500px) and (orientation: landscape) {
+  .together-side {
+    width: min(640px, calc(100% - 16px - var(--safe-left) - var(--safe-right)));
+    padding: 10px 12px 12px;
+  }
+
+  .side-head {
+    margin-bottom: 6px;
+  }
+}
+
 .remote-note {
   display: flex;
   align-items: center;
