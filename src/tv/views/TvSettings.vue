@@ -78,6 +78,24 @@
       </div>
     </section>
 
+    <section v-if="updater.supported" class="block">
+      <h2 class="block-title">Обновления</h2>
+      <div class="row">
+        <div class="row-text" :class="{ 'row-text--error': updater.installError || updater.status === 'error' }">{{ updateLine }}</div>
+        <div data-nav="row">
+          <button v-if="updater.status === 'available'" class="ui-btn tv-btn tv-btn--primary" type="button" @click="updater.install">
+            Обновить до {{ updater.version }}
+          </button>
+          <button v-else-if="updater.status === 'ready'" class="ui-btn tv-btn tv-btn--primary" type="button" @click="updater.finish">
+            Установить
+          </button>
+          <button v-else-if="!updater.busy" class="ui-btn tv-btn" type="button" @click="updater.checkNow()">
+            {{ updater.status === 'checking' ? 'Проверяю…' : 'Проверить' }}
+          </button>
+        </div>
+      </div>
+    </section>
+
     <section class="block about">
       <h2 class="block-title">О приложении</h2>
       <div>Animoon {{ version }} — неофициальный клиент AniLiberty</div>
@@ -87,11 +105,13 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { getVersion } from '@tauri-apps/api/app'
+import { useUpdateText } from '@/composables/useUpdateText'
 import { useAccountStore } from '@/stores/account'
 import { type QualityMode, usePlayerStore } from '@/stores/player'
 import { type Settings, useSettingsStore } from '@/stores/settings'
+import { useUpdaterStore } from '@/stores/updater'
 import { THEMES } from '@/utils/themes'
 import { isTauri } from '@/utils/window'
 
@@ -114,6 +134,15 @@ const TOGGLES: { key: ToggleKey & keyof Settings, title: string, sub: string }[]
 const account = useAccountStore()
 const player = usePlayerStore()
 const { settings } = useSettingsStore()
+const updater = useUpdaterStore()
+const updateText = useUpdateText()
+
+const updateLine = computed(() => {
+  if (updater.status === 'available' || updater.busy) return `${updateText.title.value}. ${updateText.sub.value}`
+  if (updater.status === 'error') return `Не удалось проверить: ${updater.checkError}`
+  if (updater.status === 'none') return `Установлена последняя версия ${version.value}`
+  return `Установлена версия ${version.value}`
+})
 
 const version = ref('')
 const engine = /Chrome\/([\d.]+)/.exec(navigator.userAgent)?.[1] ?? ''
@@ -182,6 +211,10 @@ onMounted(async () => {
 
 .row-text {
   color: var(--text-2);
+}
+
+.row-text--error {
+  color: var(--warm);
 }
 
 .seg {

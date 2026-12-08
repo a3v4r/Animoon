@@ -32,7 +32,7 @@ interface AndroidUpdater {
   checkUpdate: () => void
   downloadUpdate: (version: string) => void
   canInstall: () => boolean
-  installUpdate: () => 'ok' | 'permission' | 'missing'
+  installUpdate: () => 'ok' | 'permission' | 'missing' | 'blocked'
 }
 type AndroidEvent =
   { event: 'checked', version: string } |
@@ -253,6 +253,8 @@ export const useUpdaterStore = defineStore('updater', () => {
     if (result === 'missing') {
       installError.value = 'файл обновления пропал, скачайте его заново'
       status.value = 'available'
+    } else if (result === 'blocked') {
+      installError.value = 'на этом устройстве система не даёт ставить приложения изнутри, установите APK вручную'
     }
   }
 

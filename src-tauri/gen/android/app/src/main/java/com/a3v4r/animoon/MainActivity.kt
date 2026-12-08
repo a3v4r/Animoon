@@ -161,28 +161,38 @@ class MainActivity : TauriActivity() {
     fun canInstall(): Boolean =
       Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
 
-    /** "ok" — открыт установщик, "permission" — открыты настройки разрешения, "missing" — файла нет */
+    /**
+     * "ok" — открыт установщик, "permission" — открыты настройки разрешения, "missing" — файла нет,
+     * "blocked" — открыть нечего: на части телевизоров нет ни экрана разрешения, ни установщика
+     */
     @JavascriptInterface
     fun installUpdate(): String {
       val apk = updateApk
       if (!apk.exists()) return "missing"
       if (!canInstall()) {
-        runOnUiThread {
-          try {
-            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
-          } catch (e: ActivityNotFoundException) {
-            // на части телевизоров такого экрана нет
-            startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
-          }
-        }
-        return "permission"
+        // на части телевизоров нет экрана «Установка неизвестных приложений» — тогда общие настройки безопасности
+        val settings = listOf(
+          Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")),
+          Intent(Settings.ACTION_SECURITY_SETTINGS)
+        ).firstOrNull { it.resolveActivity(packageManager) != null } ?: return "blocked"
+        return if (open(settings)) "permission" else "blocked"
       }
       val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", apk)
       val intent = Intent(Intent.ACTION_VIEW)
         .setDataAndType(uri, "application/vnd.android.package-archive")
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-      runOnUiThread { startActivity(intent) }
-      return "ok"
+      if (intent.resolveActivity(packageManager) == null) return "blocked"
+      return if (open(intent)) "ok" else "blocked"
+    }
+
+    /** Открыть экран системы; не нашёлся — false вместо падения приложения */
+    private fun open(intent: Intent): Boolean = try {
+      startActivity(intent)
+      true
+    } catch (e: ActivityNotFoundException) {
+      false
+    } catch (e: SecurityException) {
+      false
     }
 
     private fun run(kind: String, task: () -> Unit) {

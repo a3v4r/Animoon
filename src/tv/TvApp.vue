@@ -9,6 +9,8 @@
       </router-view>
     </main>
 
+    <tv-update />
+
     <div v-if="askExit" class="exit" data-nav-modal role="dialog" aria-modal="true" aria-labelledby="tv-exit-title" @keydown.esc.stop="askExit = false">
       <div class="exit-box">
         <h2 id="tv-exit-title" class="exit-title font-display">Выйти из Animoon?</h2>
@@ -27,8 +29,10 @@ import { type RouteLocationNormalizedLoaded, useRoute, useRouter } from 'vue-rou
 import { useAccountStore } from '@/stores/account'
 import { useEpisodeIndexStore } from '@/stores/episodeIndex'
 import { useProgressStore } from '@/stores/progress'
+import { useUpdaterStore } from '@/stores/updater'
 import { leaveApp, setTvExitHook } from '@/utils/tv'
 import TvMenu from './TvMenu.vue'
+import TvUpdate from './TvUpdate.vue'
 
 const KEEP = ['TvHome', 'TvSearch', 'TvCatalog', 'TvSchedule', 'TvFavorites']
 // разделы — одна копия в keep-alive, остальное по fullPath, чтобы пересоздавалось
@@ -40,6 +44,7 @@ const account = useAccountStore()
 const sessionReady = account.init()
 const progress = useProgressStore()
 const episodeIndex = useEpisodeIndexStore()
+const updater = useUpdaterStore()
 
 const fullscreen = computed(() => route.meta.fullscreenLayout === true)
 
@@ -82,6 +87,8 @@ function exit (): void {
 
 onMounted(async () => {
   setTvExitHook(() => { askExit.value = true })
+  // обновление прямо с телевизора: без флешки
+  updater.start()
   await sessionReady
   await progress.sync()
   void episodeIndex.resolveUnknown()
