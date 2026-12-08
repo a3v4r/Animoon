@@ -1,5 +1,6 @@
 <template>
   <v-app>
+    <theme-backdrop />
     <app-title-bar v-if="!hideChrome" :solid="barSolid" />
     <app-rail v-if="showRail" @reselect="scrollToTop" />
     <main
@@ -20,19 +21,23 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watchEffect } from 'vue'
 import { type RouteLocationNormalizedLoaded, useRoute, useRouter } from 'vue-router'
 import AppRail from '@/components/shell/AppRail.vue'
 import AppTitleBar from '@/components/shell/AppTitleBar.vue'
+import ThemeBackdrop from '@/components/shell/ThemeBackdrop.vue'
 import UpdateBanner from '@/components/shell/UpdateBanner.vue'
 import InviteBanner from '@/components/together/InviteBanner.vue'
 import { useAccountStore } from '@/stores/account'
 import { useEpisodeIndexStore } from '@/stores/episodeIndex'
 import { useNotificationsStore } from '@/stores/notifications'
 import { useProgressStore } from '@/stores/progress'
+import { useSettingsStore } from '@/stores/settings'
 import { useUpdaterStore } from '@/stores/updater'
 import { useWatchTogetherStore } from '@/stores/watchTogether'
 import { listenDeepLinks } from '@/utils/deepLink'
+import { palette } from '@/utils/themes'
+import { setLightSystemBars } from '@/utils/window'
 
 const route = useRoute()
 const router = useRouter()
@@ -80,6 +85,10 @@ function scrollToTop (): void {
 const updater = useUpdaterStore()
 const together = useWatchTogetherStore()
 
+// плеер тёмный в любой теме, поэтому значки строки состояния светлые там всегда
+const { settings } = useSettingsStore()
+watchEffect(() => setLightSystemBars(Boolean(palette(settings.theme).light) && !hideChrome.value))
+
 onMounted(async () => {
   updater.start()
   together.start()
@@ -100,7 +109,8 @@ window.addEventListener('focus', () => { void progress.sync(false) })
   inset: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  background: var(--bg);
+  /* фон даёт v-app, сквозь main виден живой фон темы (ThemeBackdrop) */
+  background: transparent;
 }
 
 .main--rail {

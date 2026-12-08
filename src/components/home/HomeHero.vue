@@ -1,5 +1,5 @@
 <template>
-  <section class="hero">
+  <section class="hero" data-backdrop-cover>
     <div class="art">
       <div class="art-fade">
         <transition name="fade">
@@ -279,7 +279,7 @@ async function toggleFavorite (): Promise<void> {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: linear-gradient(90deg, rgba(11, 12, 16, 0.92) 0, rgba(11, 12, 16, 0.7) 38%, rgba(11, 12, 16, 0) 70%);
+  background: linear-gradient(90deg, rgba(var(--bg-rgb), 0.92) 0, rgba(var(--bg-rgb), 0.7) 38%, rgba(var(--bg-rgb), 0) 70%);
   -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent);
   mask-image: linear-gradient(180deg, #000 70%, transparent);
 }
@@ -377,14 +377,14 @@ async function toggleFavorite (): Promise<void> {
 }
 
 .action--glass {
-  background: rgba(30, 33, 41, 0.72) !important;
+  background: rgba(var(--surface-2-rgb), 0.72) !important;
   box-shadow: inset 0 0 0 1px var(--glass-line);
   color: var(--text) !important;
 }
 
 .action--on {
   background: var(--accent-soft) !important;
-  box-shadow: inset 0 0 0 1px rgba(92, 225, 230, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.45);
   color: var(--accent) !important;
 }
 
@@ -431,12 +431,12 @@ async function toggleFavorite (): Promise<void> {
   width: 8px;
   height: 8px;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.35);
+  background: rgba(var(--fg-rgb), 0.35);
   transition: width 0.2s, background-color 0.2s;
 }
 
 .dot:hover::before {
-  background: rgba(255, 255, 255, 0.6);
+  background: rgba(var(--fg-rgb), 0.6);
 }
 
 .dot--active {
@@ -468,7 +468,7 @@ async function toggleFavorite (): Promise<void> {
   }
 
   .scrim {
-    background: linear-gradient(0deg, rgba(11, 12, 16, 0.95) 0, rgba(11, 12, 16, 0.6) 45%, rgba(11, 12, 16, 0.1) 75%);
+    background: linear-gradient(0deg, rgba(var(--bg-rgb), 0.95) 0, rgba(var(--bg-rgb), 0.6) 45%, rgba(var(--bg-rgb), 0.1) 75%);
   }
 
   .body {
