@@ -26,7 +26,7 @@ const canvasEl = ref<HTMLCanvasElement | null>(null)
 const FRAME_MS = isTv ? 1000 / 30 : window.matchMedia('(pointer: coarse)').matches ? 1000 / 61 : 0
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
-const effect = computed<ThemeEffect | null>(() => (settings.themeMotion ? palette(settings.theme).effect ?? null : null))
+const effect = computed<ThemeEffect | null>(() => palette(settings.theme).effect ?? null)
 const inPlayer = computed(() => route.meta.fullscreenLayout === true)
 const dim = computed(() => {
   const p = palette(settings.theme)
@@ -644,7 +644,8 @@ function tick (now: number): void {
 }
 
 function onPointerMove (e: PointerEvent): void {
-  if (pointer.known && frame) {
+  // отклик на мышь и прокрутку — по настройке; без неё фон просто живёт сам
+  if (pointer.known && frame && settings.themeMotion) {
     // мышь «поворачивает голову» — небо едет навстречу; палец тянет небо за собой
     const k = e.pointerType === 'touch' ? 3 : -3
     sky.tx = clampSky(sky.tx + (e.clientX - pointer.x) * k)
@@ -667,7 +668,7 @@ function onScroll (e: Event): void {
   const top = el.scrollTop
   const prev = lastScroll.get(el)
   lastScroll.set(el, top)
-  if (prev === undefined || !frame) return
+  if (prev === undefined || !frame || !settings.themeMotion) return
   // прокрутка уносит фон вместе со страницей
   sky.ty = clampSky(sky.ty - (top - prev) * 3)
 }

@@ -17,7 +17,7 @@ export interface Settings {
   holdRate: number
   /** id из src/utils/themes.ts */
   theme: ThemeId
-  /** живой фон темы (components/shell/ThemeBackdrop.vue) */
+  /** фон темы откликается на мышь, касания и прокрутку (components/shell/ThemeBackdrop.vue) */
   themeMotion: boolean
   notifications: boolean
   uiScale: UiScale
@@ -30,7 +30,7 @@ const defaults: Settings = {
   resume: true,
   holdRate: 2,
   theme: 'night',
-  // живой фон — по желанию: включается в настройках
+  // фон анимирован всегда, а отклик на мышь — по желанию: включается в настройках
   themeMotion: false,
   notifications: true,
   uiScale: 'auto'

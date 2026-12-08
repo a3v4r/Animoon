@@ -71,8 +71,8 @@
           </div>
           <div class="row">
             <label for="set-themeMotion" class="row-text">
-              <span class="row-title">Живой фон</span>
-              <span class="row-sub">Звёзды, закат, лепестки, светлячки, море, облака или солнечные лучи — по теме, откликается на мышь и прокрутку. В плеере не показывается.</span>
+              <span class="row-title">Фон откликается на мышь</span>
+              <span class="row-sub">Звёзды, лепестки, пузырьки и остальной фон темы сдвигаются, когда водите мышью, касаетесь экрана или прокручиваете страницу.</span>
             </label>
             <toggle-switch id="set-themeMotion" v-model="settings.themeMotion" />
           </div>
